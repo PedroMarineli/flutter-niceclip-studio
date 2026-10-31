@@ -668,18 +668,46 @@ function renderStudio(entry) {
   const v = $('#stVideo');
   studio.video = v;
   v.className = studio.fit === 'contain' ? 'contain' : '';
-  v.addEventListener('loadedmetadata', () => { v.currentTime = studio.start; });
-  v.addEventListener('canplay', () => { $('#stLoading').hidden = true; }, { once: true });
+  v.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(v.duration) && v.duration > 0) {
+      if (studio.start >= v.duration) {
+        studio.start = 0;
+        studio.end = v.duration;
+        $('#stStart').value = '0.00';
+        $('#stEnd').value = v.duration.toFixed(2);
+        buildTimeline();
+      } else if (studio.end > v.duration) {
+        studio.end = v.duration;
+        $('#stEnd').value = v.duration.toFixed(2);
+        buildTimeline();
+      }
+    }
+    v.currentTime = studio.start;
+  });
+  v.addEventListener('loadeddata', () => { $('#stLoading').hidden = true; });
+  v.addEventListener('canplay', () => { $('#stLoading').hidden = true; });
   v.addEventListener('waiting', () => { $('#stLoading').hidden = false; $('#stLoading').textContent = 'Buscando trecho…'; });
   v.addEventListener('playing', () => { $('#stLoading').hidden = true; });
   v.addEventListener('error', () => { $('#stLoading').hidden = false; $('#stLoading').textContent = 'Não foi possível carregar o vídeo fonte.'; });
-  v.addEventListener('play', () => { $('#stPlay').innerHTML = icon('pause', 16); tick(); });
+  v.addEventListener('play', () => { $('#stLoading').hidden = true; $('#stPlay').innerHTML = icon('pause', 16); tick(); });
   v.addEventListener('pause', () => { $('#stPlay').innerHTML = icon('play', 16); cancelAnimationFrame(studio.raf); drawFrame(); });
-  v.addEventListener('seeked', drawFrame);
+  v.addEventListener('seeked', () => { $('#stLoading').hidden = true; drawFrame(); });
+  v.addEventListener('timeupdate', drawFrame);
 
-  $('#stPlay').onclick = () => {
-    if (v.paused) { if (v.currentTime < studio.start || v.currentTime >= studio.end) v.currentTime = studio.start; v.play().catch(() => {}); } else v.pause();
+  const togglePlay = () => {
+    if (v.paused) {
+      if (v.currentTime < studio.start || v.currentTime >= studio.end - 0.05) {
+        v.currentTime = studio.start;
+      }
+      v.play().catch((err) => {
+        toast('err', 'Erro ao reproduzir vídeo', err?.message || 'Formato não suportado pelo navegador');
+      });
+    } else {
+      v.pause();
+    }
   };
+  $('#stPlay').onclick = togglePlay;
+  v.addEventListener('click', togglePlay);
   $('#stLoop').onclick = (e) => { studio.loop = !studio.loop; e.currentTarget.setAttribute('aria-pressed', studio.loop); e.currentTarget.style.color = studio.loop ? 'var(--violet-2)' : ''; };
   $('#stLoop').style.color = 'var(--violet-2)';
   $('#stFit').onclick = () => { studio.fit = studio.fit === 'cover' ? 'contain' : 'cover'; v.className = studio.fit === 'contain' ? 'contain' : ''; };
