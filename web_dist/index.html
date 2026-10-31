@@ -3,194 +3,202 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NiceClip Studio v4.0 — NLE 9:16 Multi-Repo</title>
-  <style>
-    :root { --bg: #0a0c12; --card: #141824; --border: #23293d; --accent: #00e5ff; --purple: #7c4dff; --yellow: #ffe600; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: var(--bg); color: #fff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-    header { height: 58px; background: #10131d; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; gap: 16px; }
-    .brand { font-weight: 900; font-size: 18px; color: var(--accent); margin-right: 16px; }
-    .tab-btn { background: #1a2030; color: #cbd5e1; border: 1px solid var(--border); padding: 8px 16px; border-radius: 20px; cursor: pointer; font-weight: 600; }
-    .tab-btn.active { background: var(--purple); color: #fff; border-color: var(--purple); }
-    main { flex: 1; overflow: auto; padding: 20px; }
-    .submit-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; gap: 12px; margin-bottom: 18px; }
-    .submit-box input { flex: 1; background: #0b0e17; border: 1px solid var(--border); color: #fff; padding: 12px 14px; border-radius: 8px; }
-    .btn-primary { background: var(--purple); color: #fff; border: none; padding: 12px 20px; border-radius: 8px; font-weight: 700; cursor: pointer; }
-    .btn-cyan { background: var(--accent); color: #000; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 800; cursor: pointer; }
-    .clips-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin-top: 12px; }
-    .clip-card { background: #0d1018; border: 1px solid var(--border); border-radius: 10px; padding: 14px; cursor: pointer; transition: border-color .15s; }
-    .clip-card:hover { border-color: var(--accent); }
-    .tier-badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; color: #000; background: var(--yellow); }
-    .nle-layout { display: grid; grid-template-columns: 320px 1fr 320px; gap: 16px; height: calc(100vh - 230px); }
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; overflow-y: auto; }
-    .canvas-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #07090e; border: 1px solid var(--border); border-radius: 12px; position: relative; overflow: hidden; }
-    video { max-height: 100%; aspect-ratio: 9/16; background: #000; object-fit: cover; border-radius: 8px; }
-    .karaoke-overlay { position: absolute; bottom: 22%; left: 10%; right: 10%; text-align: center; font-weight: 900; font-size: 24px; color: var(--yellow); text-shadow: 0 2px 8px #000, 0 0 4px #000; pointer-events: none; }
-    .timeline-bar { height: 110px; background: #0e1017; border-top: 1px solid var(--border); margin-top: 14px; border-radius: 10px; padding: 12px; position: relative; }
-  </style>
+  <meta name="color-scheme" content="dark" />
+  <title>NiceClip Studio</title>
+  <link rel="stylesheet" href="app.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">⚡ NiceClip Studio v4.0</div>
-    <button class="tab-btn active" id="tabDash" onclick="switchView('dash')">Dashboard & Lives</button>
-    <button class="tab-btn" id="tabNle" onclick="switchView('nle')">Editor NLE 9:16 (1080x1920)</button>
-    <div style="margin-left:auto;font-size:13px;color:#94a3b8" id="statusPill">Conectando ao Gateway :8000...</div>
-  </header>
-
-  <main id="viewDash">
-    <div class="submit-box">
-      <input id="videoInput" placeholder="Cole a URL da Live (YouTube/Twitch) ou envie um arquivo de vídeo..." value="" />
-      <input type="file" id="videoFilePicker" accept="video/*" style="display:none" onchange="uploadAndSubmitFile(this)" />
-      <button class="tab-btn" onclick="document.getElementById('videoFilePicker').click()">📂 Upload Vídeo Local</button>
-      <button class="btn-primary" onclick="submitJob()">⚡ Gerar Cortes Virais</button>
+<div class="app">
+  <!-- ============================== SIDEBAR ============================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+      <div><div class="brand-name">NiceClip</div><div class="brand-sub">Studio v4 · microsserviços</div></div>
     </div>
-    <div id="jobProgressBox" style="display:none;background:#141824;border:1px solid #00e5ff;padding:12px 16px;border-radius:10px;margin-bottom:16px"></div>
-    <div id="livesContainer"></div>
-  </main>
 
-  <main id="viewNle" style="display:none">
-    <div class="nle-layout">
-      <div class="panel">
-        <h3 id="nleClipTitle" style="margin-bottom:10px;font-size:15px">Selecione um corte</h3>
-        <div id="nleWordsList"></div>
-      </div>
-      <div class="canvas-wrap">
-        <video id="nleVideo" controls></video>
-        <div class="karaoke-overlay" id="karaokeText"></div>
-      </div>
-      <div class="panel">
-        <h4 style="margin-bottom:12px">Exportação 9:16 (go-niceclip-render)</h4>
-        <button class="btn-cyan" style="width:100%" onclick="exportCurrentClip()">🎬 Exportar MP4 9:16</button>
-        <div id="renderStatus" style="margin-top:12px;font-size:13px;color:#00e5ff"></div>
-        <hr style="border-color:#23293d;margin:16px 0" />
-        <h4 style="margin-bottom:8px">MP4s Exportados</h4>
-        <div id="exportsList"></div>
-      </div>
+    <nav aria-label="Principal" style="display:grid;gap:4px">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-btn" data-view="overview" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>Painel ao vivo</span><b class="count live" id="navActive" hidden>0</b>
+      </button>
+      <button class="nav-btn" data-view="library">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+        <span>Biblioteca</span><b class="count" id="navClips">0</b>
+      </button>
+      <button class="nav-btn" data-view="studio">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+        <span>Estúdio 9:16</span>
+      </button>
+      <button class="nav-btn" data-view="exports">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span>Exportações</span><b class="count" id="navExports">0</b>
+      </button>
+      <div class="nav-label">Infra</div>
+      <button class="nav-btn" data-view="system">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
+        <span>Sistema</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot" aria-label="Status dos serviços">
+      <div class="svc-row"><i class="dot" id="svcGateway"></i>Gateway<span class="val">:8000</span></div>
+      <div class="svc-row"><i class="dot" id="svcPg"></i>PostgreSQL<span class="val">:5432</span></div>
+      <div class="svc-row"><i class="dot" id="svcRedis"></i>Redis<span class="val">:6379</span></div>
+      <div class="svc-row"><i class="dot" id="svcWs"></i>Eventos WS<span class="val" id="svcWsVal">—</span></div>
     </div>
-  </main>
+  </aside>
 
-  <script>
-    const API = 'http://localhost:8000';
-    let livesData = [];
-    let currentClip = null;
+  <!-- ============================== MAIN ============================== -->
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="viewTitle">Painel ao vivo</h1>
+      </div>
+      <span class="crumb" id="viewSub">Acompanhe cada etapa do pipeline em tempo real</span>
+      <div class="topbar-right">
+        <span class="pill" id="pillActive"><i class="dot" id="pillActiveDot"></i><span id="pillActiveText">Pipeline ocioso</span></span>
+        <span class="pill mono" id="clock">--:--:--</span>
+      </div>
+    </header>
 
-    async function loadAll() {
-      const r = await fetch(`${API}/api/lives`);
-      livesData = await r.json();
-      document.getElementById('statusPill').textContent = `PostgreSQL Online • ${livesData.length} Lives carregadas`;
-      renderLives();
-      loadExports();
-    }
+    <!-- ===================== OVERVIEW ===================== -->
+    <section class="view" id="view-overview" tabindex="-1">
+      <div class="view-inner">
+        <div class="card hero">
+          <div>
+            <h2>Transforme lives em <em>cortes virais</em> automaticamente</h2>
+            <p>Cole o link de uma live (YouTube, Twitch…) ou solte um arquivo de vídeo. O pipeline baixa, transcreve, analisa energia e movimento, pontua e gera os cortes — tudo visível aqui ao vivo.</p>
+            <form class="url-row" id="urlForm">
+              <input class="input" id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." aria-label="URL do vídeo" required />
+              <button class="btn btn-primary" type="submit">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                Gerar cortes
+              </button>
+            </form>
+          </div>
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept="video/*" hidden />
+            <div id="dropIdle" style="display:grid;place-items:center;gap:8px">
+              <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg></div>
+              <b>Solte um vídeo aqui</b>
+              <small>ou clique para escolher · MP4, MOV, MKV, WEBM</small>
+            </div>
+            <div class="upload-state" id="dropBusy" hidden>
+              <div style="display:flex;justify-content:space-between;gap:10px"><b id="upName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">arquivo</b><span class="mono" id="upPct">0%</span></div>
+              <progress id="upProg" max="100" value="0" aria-label="Progresso do upload"></progress>
+              <small class="muted" id="upInfo">Enviando…</small>
+            </div>
+          </label>
+        </div>
 
-    function renderLives() {
-      const el = document.getElementById('livesContainer');
-      el.innerHTML = livesData.map(l => `
-        <div style="background:#141824;border:1px solid #23293d;border-radius:12px;padding:16px;margin-bottom:16px">
-          <h3>${l.video_title} (${l.clips_count} cortes)</h3>
-          <div class="clips-grid">
-            ${(l.clips || []).map(c => `
-              <div class="clip-card" onclick='openClip(${JSON.stringify(c.clipId)})'>
-                <span class="tier-badge">TIER ${c.tier} • ${Math.round(c.viralScore)} PTS</span>
-                <div style="font-weight:700;margin-top:8px">${c.metadata?.title || c.clipId}</div>
-                <div style="color:#94a3b8;font-size:12px;margin-top:4px">${c.durationSec}s</div>
+        <div class="stats" id="stats"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Pipeline de microsserviços</h2>
+            <span class="sub">Gateway → Ingest → IA → Curadoria → Render</span>
+            <div class="right"><span class="pill"><i class="dot" id="flowDot"></i><span id="flowText">Aguardando jobs</span></span></div>
+          </div>
+          <div class="pipeline" id="pipeline"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Jobs em andamento</h2>
+              <span class="sub" id="jobsSub">nenhum job ativo</span>
+            </div>
+            <div class="jobs" id="jobs"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Eventos em tempo real</h2>
+              <span class="sub" id="feedSub">WebSocket /api/ws/events</span>
+              <div class="right">
+                <button class="btn btn-sm btn-ghost" id="feedPause" aria-pressed="false">Pausar</button>
+                <button class="btn btn-sm btn-ghost" id="feedClear">Limpar</button>
               </div>
-            `).join('')}
+            </div>
+            <div class="feed" id="feed" role="log" aria-live="polite"></div>
           </div>
         </div>
-      `).join('');
-    }
+      </div>
+    </section>
 
-    function switchView(v) {
-      document.getElementById('viewDash').style.display = v === 'dash' ? 'block' : 'none';
-      document.getElementById('viewNle').style.display = v === 'nle' ? 'block' : 'none';
-      document.getElementById('tabDash').className = 'tab-btn' + (v === 'dash' ? ' active' : '');
-      document.getElementById('tabNle').className = 'tab-btn' + (v === 'nle' ? ' active' : '');
-    }
+    <!-- ===================== LIBRARY ===================== -->
+    <section class="view" id="view-library" tabindex="-1" hidden>
+      <div class="view-inner">
+        <div class="toolbar">
+          <div class="search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="input" id="libSearch" type="search" placeholder="Buscar por título, fala ou live…" aria-label="Buscar cortes" />
+          </div>
+          <div class="chips" role="radiogroup" aria-label="Filtrar por tier">
+            <label class="chip"><input type="radio" name="tier" value="all" checked />Todos</label>
+            <label class="chip"><input type="radio" name="tier" value="S" /><span class="tier tier-S">S</span>Viral</label>
+            <label class="chip"><input type="radio" name="tier" value="A" /><span class="tier tier-A">A</span>Destaque</label>
+            <label class="chip"><input type="radio" name="tier" value="B" /><span class="tier tier-B">B</span>Casual</label>
+          </div>
+          <select class="input" id="libSort" aria-label="Ordenar">
+            <option value="score">Maior score</option>
+            <option value="time">Ordem na live</option>
+            <option value="dur">Mais curtos</option>
+          </select>
+          <button class="btn" id="libRefresh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Atualizar
+          </button>
+        </div>
+        <div id="lives" style="display:grid;gap:20px"></div>
+      </div>
+    </section>
 
-    function openClip(clipId) {
-      for (const l of livesData) {
-        const found = (l.clips || []).find(c => c.clipId === clipId);
-        if (found) { currentClip = found; break; }
-      }
-      if (!currentClip) return;
-      switchView('nle');
-      document.getElementById('nleClipTitle').textContent = currentClip.metadata?.title || currentClip.clipId;
-      const vid = document.getElementById('nleVideo');
-      vid.src = currentClip.rawVideoUrl;
-      vid.currentTime = currentClip.startSec || 0;
-      document.getElementById('nleWordsList').innerHTML = (currentClip.captions || []).map(w =>
-        `<div style="padding:4px 0;border-bottom:1px solid #1e2436;font-size:13px"><b>${w.text}</b> <span style="color:#64748b;float:right">${w.start.toFixed(2)}s</span></div>`
-      ).join('');
-    }
+    <!-- ===================== STUDIO ===================== -->
+    <section class="view" id="view-studio" tabindex="-1" hidden>
+      <div class="view-inner" id="studioRoot"></div>
+    </section>
 
-    async function uploadAndSubmitFile(input) {
-      if (!input.files || !input.files[0]) return;
-      const file = input.files[0];
-      const box = document.getElementById('jobProgressBox');
-      box.style.display = 'block';
-      box.textContent = `Enviando '${file.name}' para o volume /app/data/media do container...`;
-      const fd = new FormData();
-      fd.append('file', file);
-      const up = await fetch(`${API}/api/upload/video`, { method: 'POST', body: fd });
-      const res = await up.json();
-      if (res.filename) {
-        document.getElementById('videoInput').value = res.filename;
-        await submitJob();
-      }
-    }
+    <!-- ===================== EXPORTS ===================== -->
+    <section class="view" id="view-exports" tabindex="-1" hidden>
+      <div class="view-inner">
+        <div class="toolbar">
+          <span class="muted" id="expSummary">—</span>
+          <button class="btn" id="expRefresh" style="margin-left:auto">Atualizar</button>
+        </div>
+        <div class="exports" id="exportsGrid"></div>
+      </div>
+    </section>
 
-    async function submitJob() {
-      const val = document.getElementById('videoInput').value.trim();
-      if (!val) return;
-      const box = document.getElementById('jobProgressBox');
-      box.style.display = 'block';
-      box.textContent = 'Enfileirando job no go-niceclip-gateway...';
-      const body = val.startsWith('http') ? { video_url: val } : { file_path: val };
-      const r = await fetch(`${API}/api/jobs/process`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      const job = await r.json();
-      const ws = new WebSocket(`ws://localhost:8000/api/ws/jobs/${job.job_id}`);
-      ws.onmessage = (e) => {
-        const ev = JSON.parse(e.data);
-        box.textContent = `[${Math.round(ev.progress)}%] ${ev.stage}: ${ev.message}`;
-        if (ev.status === 'COMPLETED') { loadAll(); }
-      };
-    }
+    <!-- ===================== SYSTEM ===================== -->
+    <section class="view" id="view-system" tabindex="-1" hidden>
+      <div class="view-inner">
+        <div class="sys-grid">
+          <div class="card">
+            <div class="card-head"><h2>Serviços</h2></div>
+            <div class="kv" id="sysServices"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Filas Redis</h2><span class="sub">mensagens aguardando</span></div>
+            <div class="bars" id="sysQueues"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Cache de downloads</h2></div>
+            <div class="kv" id="sysCache"></div>
+            <button class="btn btn-danger btn-sm" id="cacheClear" style="margin-top:14px">Limpar cache</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Diagnóstico de hardware & IA</h2><span class="sub">GPU, FFmpeg, Whisper, LLM</span>
+            <div class="right"><button class="btn btn-sm" id="diagRun">Executar diagnóstico</button></div>
+          </div>
+          <div class="kv" id="sysDiag"><div class="muted">Clique em “Executar diagnóstico”.</div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
 
-    async function exportCurrentClip() {
-      if (!currentClip) return;
-      const st = document.getElementById('renderStatus');
-      st.textContent = 'Renderizando MP4 9:16 no go-niceclip-render...';
-      const ws = new WebSocket(`ws://localhost:8000/api/ws/jobs/${currentClip.clipId}`);
-      ws.onmessage = (e) => {
-        const ev = JSON.parse(e.data);
-        st.textContent = `[${Math.round(ev.progress)}%] ${ev.message}`;
-      };
-      const r = await fetch(`${API}/api/clips/${currentClip.clipId}/render`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      });
-      const res = await r.json();
-      if (res.success) {
-        st.innerHTML = `✅ Exportado: <a href="${res.export_url}" target="_blank" style="color:#ffe600">${res.export_filename}</a>`;
-        loadExports();
-      }
-    }
-
-    async function loadExports() {
-      const r = await fetch(`${API}/api/exports`);
-      const list = await r.json();
-      document.getElementById('exportsList').innerHTML = list.map(x =>
-        `<div style="font-size:12px;margin-bottom:8px"><a href="${API}${x.downloadUrl}" target="_blank" style="color:#00e5ff">${x.filename}</a> (${x.fileSizeMb} MB)</div>`
-      ).join('');
-    }
-
-    loadAll();
-  </script>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
 </body>
 </html>
-
