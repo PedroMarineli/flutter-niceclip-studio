@@ -1,0 +1,27 @@
+name: flutter_niceclip_studio
+description: NiceClip Studio v4.0 — Editor NLE Vertical 9:16 Multiplataforma (Desktop / Web / Mobile) com media_kit Single-Decode Multi-Texture e Timeline CustomPainter a 60/120 FPS.
+publish_to: 'none'
+version: 4.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.1
+  web_socket_channel: ^3.0.0
+  provider: ^6.1.2
+  media_kit: ^1.1.11
+  media_kit_video: ^1.2.5
+  media_kit_libs_video: ^1.0.5
+  file_picker: ^8.0.3
+  url_launcher: ^6.2.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.2
+
+flutter:
+  uses-material-design: true
