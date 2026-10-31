@@ -88,3 +88,4 @@ class _NiceClipStudioAppState extends State<NiceClipStudioApp> {
     );
   }
 }
+

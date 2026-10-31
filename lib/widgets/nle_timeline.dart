@@ -134,3 +134,4 @@ class _TimelinePainter extends CustomPainter {
       oldDelegate.currentRelSec != currentRelSec ||
       oldDelegate.clip != clip;
 }
+

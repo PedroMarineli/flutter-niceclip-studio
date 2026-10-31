@@ -10,3 +10,4 @@ Aplicativo NLE Vertical 9:16 (`1080x1920`) multiplataforma (Windows Desktop / We
 - `lib/widgets/studio_canvas.dart`: Canvas lógico `1080x1920` via `FittedBox` + `media_kit` Single-Decode Multi-Texture + Legendas Karaokê a 60 FPS (`Ticker`).
 - `lib/widgets/source_crop_modal.dart`: Modal interativo 16:9 para recorte da Facecam.
 - `lib/widgets/nle_timeline.dart`: Timeline Multi-Track com `CustomPainter`.
+
