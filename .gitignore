@@ -3,4 +3,9 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
-
+.env
+.env.*
+!.env.example
+node_modules/
+.DS_Store
+Thumbs.db

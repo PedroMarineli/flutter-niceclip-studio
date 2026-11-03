@@ -4,88 +4,136 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
-  <title>NiceClip Studio</title>
-  <link rel="stylesheet" href="app.css" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>NiceClip Studio v4.2 · Creator Suite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%236366F1%22><path d=%22M13 2 3 14h9l-1 8 10-12h-9l1-8z%22/></svg>" />
+  <link rel="stylesheet" href="app.css?v=4.3.8" />
 </head>
-<body>
+<body class="theme-dark">
 <div class="app">
   <!-- ============================== SIDEBAR ============================== -->
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="Navegação Lateral">
     <div class="brand">
-      <div class="brand-logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-      <div><div class="brand-name">NiceClip</div><div class="brand-sub">Studio v4 · microsserviços</div></div>
+      <div class="brand-logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">NiceClip</div>
+        <div class="brand-sub">Studio v4.2 · Creator Suite</div>
+      </div>
     </div>
 
-    <nav aria-label="Principal" style="display:grid;gap:4px">
+    <nav class="sidebar-nav" aria-label="Workspace">
       <div class="nav-label">Workspace</div>
       <button class="nav-btn" data-view="overview" aria-current="page">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
         <span>Painel ao vivo</span><b class="count live" id="navActive" hidden>0</b>
       </button>
       <button class="nav-btn" data-view="library">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2" /><path d="m10 9 5 3-5 3z" />
+        </svg>
         <span>Biblioteca</span><b class="count" id="navClips">0</b>
       </button>
       <button class="nav-btn" data-view="studio">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="7" y="2" width="10" height="20" rx="2.5" /><path d="M11 18h2" />
+        </svg>
         <span>Estúdio 9:16</span>
       </button>
       <button class="nav-btn" data-view="exports">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" />
+        </svg>
         <span>Exportações</span><b class="count" id="navExports">0</b>
       </button>
-      <div class="nav-label">Infra</div>
+
+      <div class="nav-label">Infra & Config</div>
+      <button class="nav-btn" data-view="settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        <span>Configurações</span>
+      </button>
       <button class="nav-btn" data-view="system">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="3" width="20" height="7" rx="2" /><rect x="2" y="14" width="20" height="7" rx="2" /><path d="M6 6.5h.01M6 17.5h.01" />
+        </svg>
         <span>Sistema</span>
       </button>
     </nav>
 
     <div class="sidebar-foot" aria-label="Status dos serviços">
-      <div class="svc-row"><i class="dot" id="svcGateway"></i>Gateway<span class="val">:8000</span></div>
-      <div class="svc-row"><i class="dot" id="svcPg"></i>PostgreSQL<span class="val">:5432</span></div>
-      <div class="svc-row"><i class="dot" id="svcRedis"></i>Redis<span class="val">:6379</span></div>
-      <div class="svc-row"><i class="dot" id="svcWs"></i>Eventos WS<span class="val" id="svcWsVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcGateway"></i>Servidor<span class="val" id="svcGatewayVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcIngest"></i>Download<span class="val" id="svcIngestVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcAi"></i>Transcrição & IA<span class="val" id="svcAiVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcCurator"></i>Melhores Momentos<span class="val" id="svcCuratorVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcRender"></i>Edição 9:16<span class="val" id="svcRenderVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcPg"></i>Banco de dados<span class="val" id="svcPgVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcRedis"></i>Fila de tarefas<span class="val" id="svcRedisVal">—</span></div>
+      <div class="svc-row"><i class="dot" id="svcWs"></i>Tempo real<span class="val" id="svcWsVal">—</span></div>
     </div>
   </aside>
 
-  <!-- ============================== MAIN ============================== -->
-  <div class="main">
-    <header class="topbar">
-      <div>
+  <!-- ============================== MAIN CONTENT ============================== -->
+  <main class="main" id="mainContent">
+    <header class="topbar" role="banner">
+      <div class="topbar-info">
         <h1 id="viewTitle">Painel ao vivo</h1>
-      </div>
-      <span class="crumb" id="viewSub">Acompanhe cada etapa do pipeline em tempo real</span>
-      <div class="topbar-right">
-        <span class="pill" id="pillActive"><i class="dot" id="pillActiveDot"></i><span id="pillActiveText">Pipeline ocioso</span></span>
-        <span class="pill mono" id="clock">--:--:--</span>
+        <p class="view-sub crumb" id="viewSub">Acompanhe cada etapa do pipeline em tempo real</p>
       </div>
     </header>
 
-    <!-- ===================== OVERVIEW ===================== -->
+    <!-- ===================== VIEW 1: OVERVIEW ===================== -->
     <section class="view" id="view-overview" tabindex="-1">
       <div class="view-inner">
         <div class="card hero">
-          <div>
-            <h2>Transforme lives em <em>cortes virais</em> automaticamente</h2>
-            <p>Cole o link de uma live (YouTube, Twitch…) ou solte um arquivo de vídeo. O pipeline baixa, transcreve, analisa energia e movimento, pontua e gera os cortes — tudo visível aqui ao vivo.</p>
+          <div class="hero-content">
+            <h2>Transforme VODs e vídeos em <em>cortes virais</em></h2>
+            <p>Cole o link de um VOD (YouTube, Twitch, Kick) ou envie um arquivo de vídeo. O NiceClip analisa os melhores momentos com métricas transparentes e gera cortes em 9:16 com enquadramento de Facecam e legendas automáticas.</p>
             <form class="url-row" id="urlForm">
-              <input class="input" id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." aria-label="URL do vídeo" required />
+              <input class="input" id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=... ou link do VOD" aria-label="URL do vídeo ou VOD" required />
               <button class="btn btn-primary" type="submit">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                Gerar cortes
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+                </svg>
+                <span>Gerar cortes</span>
               </button>
             </form>
+            <div class="hero-opts">
+              <label class="hero-chunk">
+                <span>Perfil de IA:</span>
+                <select class="input" id="urlContentMode" title="Ajusta automaticamente os pesos do ViralScorer, tamanho de corte e foco da LLM">
+                  <option value="gaming_action" selected>🎮 Gameplay</option>
+                  <option value="just_chatting">💬 React / IRL</option>
+                  <option value="podcast">🎙️ Podcast</option>
+                  <option value="fast_shorts">⚡ Cortes Rápidos</option>
+                </select>
+              </label>
+            </div>
           </div>
           <label class="dropzone" id="dropzone">
-            <input type="file" id="fileInput" accept="video/*" hidden />
-            <div id="dropIdle" style="display:grid;place-items:center;gap:8px">
-              <div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg></div>
+            <input type="file" id="fileInput" accept="video/mp4,video/quicktime,video/webm,.mkv" hidden />
+            <div id="dropIdle" class="drop-idle">
+              <div class="ico" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" />
+                </svg>
+              </div>
               <b>Solte um vídeo aqui</b>
               <small>ou clique para escolher · MP4, MOV, MKV, WEBM</small>
             </div>
             <div class="upload-state" id="dropBusy" hidden>
-              <div style="display:flex;justify-content:space-between;gap:10px"><b id="upName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">arquivo</b><span class="mono" id="upPct">0%</span></div>
+              <div class="up-meta">
+                <b id="upName">arquivo.mp4</b>
+                <span class="mono" id="upPct">0%</span>
+              </div>
               <progress id="upProg" max="100" value="0" aria-label="Progresso do upload"></progress>
               <small class="muted" id="upInfo">Enviando…</small>
             </div>
@@ -96,9 +144,11 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>Pipeline de microsserviços</h2>
-            <span class="sub">Gateway → Ingest → IA → Curadoria → Render</span>
-            <div class="right"><span class="pill"><i class="dot" id="flowDot"></i><span id="flowText">Aguardando jobs</span></span></div>
+            <div>
+              <h2>Fluxo de criação</h2>
+              <span class="sub">Recepção → Download → Transcrição & Facecam → Melhores Momentos → Edição 9:16</span>
+            </div>
+            <div class="right"><span class="pill"><i class="dot" id="flowDot"></i><span id="flowText">Aguardando novos vídeos</span></span></div>
           </div>
           <div class="pipeline" id="pipeline"></div>
         </div>
@@ -106,15 +156,19 @@
         <div class="grid-2">
           <div class="card">
             <div class="card-head">
-              <h2>Jobs em andamento</h2>
-              <span class="sub" id="jobsSub">nenhum job ativo</span>
+              <div>
+                <h2>Vídeos em processamento</h2>
+                <span class="sub" id="jobsSub">nenhum vídeo ativo</span>
+              </div>
             </div>
             <div class="jobs" id="jobs"></div>
           </div>
           <div class="card">
             <div class="card-head">
-              <h2>Eventos em tempo real</h2>
-              <span class="sub" id="feedSub">WebSocket /api/ws/events</span>
+              <div>
+                <h2>Histórico de atividades</h2>
+                <span class="sub" id="feedSub">Atualizações em tempo real</span>
+              </div>
               <div class="right">
                 <button class="btn btn-sm btn-ghost" id="feedPause" aria-pressed="false">Pausar</button>
                 <button class="btn btn-sm btn-ghost" id="feedClear">Limpar</button>
@@ -126,19 +180,19 @@
       </div>
     </section>
 
-    <!-- ===================== LIBRARY ===================== -->
+    <!-- ===================== VIEW 2: LIBRARY ===================== -->
     <section class="view" id="view-library" tabindex="-1" hidden>
       <div class="view-inner">
         <div class="toolbar">
           <div class="search">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
             <input class="input" id="libSearch" type="search" placeholder="Buscar por título, fala ou live…" aria-label="Buscar cortes" />
           </div>
           <div class="chips" role="radiogroup" aria-label="Filtrar por tier">
-            <label class="chip"><input type="radio" name="tier" value="all" checked />Todos</label>
-            <label class="chip"><input type="radio" name="tier" value="S" /><span class="tier tier-S">S</span>Viral</label>
-            <label class="chip"><input type="radio" name="tier" value="A" /><span class="tier tier-A">A</span>Destaque</label>
-            <label class="chip"><input type="radio" name="tier" value="B" /><span class="tier tier-B">B</span>Casual</label>
+            <label class="chip"><input type="radio" name="tier" value="all" checked /><span>Todos</span></label>
+            <label class="chip"><input type="radio" name="tier" value="S" /><span class="tier tier-S">S</span><span>Viral</span></label>
+            <label class="chip"><input type="radio" name="tier" value="A" /><span class="tier tier-A">A</span><span>Destaque</span></label>
+            <label class="chip"><input type="radio" name="tier" value="B" /><span class="tier tier-B">B</span><span>Casual</span></label>
           </div>
           <select class="input" id="libSort" aria-label="Ordenar">
             <option value="score">Maior score</option>
@@ -146,30 +200,45 @@
             <option value="dur">Mais curtos</option>
           </select>
           <button class="btn" id="libRefresh">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Atualizar
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Atualizar</span>
           </button>
         </div>
-        <div id="lives" style="display:grid;gap:20px"></div>
+        <div id="lives" class="lives-list"></div>
       </div>
     </section>
 
-    <!-- ===================== STUDIO ===================== -->
+    <!-- ===================== VIEW 3: STUDIO ===================== -->
     <section class="view" id="view-studio" tabindex="-1" hidden>
       <div class="view-inner" id="studioRoot"></div>
     </section>
 
-    <!-- ===================== EXPORTS ===================== -->
+    <!-- ===================== VIEW 4: EXPORTS ===================== -->
     <section class="view" id="view-exports" tabindex="-1" hidden>
       <div class="view-inner">
         <div class="toolbar">
           <span class="muted" id="expSummary">—</span>
-          <button class="btn" id="expRefresh" style="margin-left:auto">Atualizar</button>
+          <div class="toolbar-actions" style="margin-left:auto;display:flex;gap:8px">
+            <button class="btn btn-secondary" id="btnOpenExportsFolder">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>Abrir Pasta</span>
+            </button>
+            <button class="btn" id="expRefresh">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+              <span>Atualizar</span>
+            </button>
+          </div>
         </div>
         <div class="exports" id="exportsGrid"></div>
       </div>
     </section>
 
-    <!-- ===================== SYSTEM ===================== -->
+    <!-- ===================== VIEW 5: SETTINGS ===================== -->
+    <section class="view" id="view-settings" tabindex="-1" hidden>
+      <div class="view-inner" id="settingsRoot"></div>
+    </section>
+
+    <!-- ===================== VIEW 6: SYSTEM ===================== -->
     <section class="view" id="view-system" tabindex="-1" hidden>
       <div class="view-inner">
         <div class="sys-grid">
@@ -188,17 +257,73 @@
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Diagnóstico de hardware & IA</h2><span class="sub">GPU, FFmpeg, Whisper, LLM</span>
+          <div class="card-head">
+            <div>
+              <h2>Diagnóstico de hardware & IA</h2>
+              <span class="sub">GPU, FFmpeg, Whisper, LLM</span>
+            </div>
             <div class="right"><button class="btn btn-sm" id="diagRun">Executar diagnóstico</button></div>
           </div>
           <div class="kv" id="sysDiag"><div class="muted">Clique em “Executar diagnóstico”.</div></div>
         </div>
       </div>
     </section>
-  </div>
+  </main>
 </div>
 
+<!-- ============================== ONBOARDING WIZARD MODAL ============================== -->
+<dialog id="onboardingModal" class="modal" aria-labelledby="wizTitle">
+  <div class="modal-box" id="onboardingRoot"></div>
+</dialog>
+
+<!-- ============================== HARDWARE & AI SETTINGS MODAL ============================== -->
+<dialog id="settings-modal" class="modal" aria-labelledby="hwModalTitle">
+  <div class="modal-box" id="hardwareSettingsRoot">
+    <div class="modal-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 id="hwModalTitle" style="font-size:16px;font-weight:700">Configurações de Hardware & IA</h2>
+      <button class="btn btn-icon btn-ghost btn-sm" id="hwModalCloseBtn" aria-label="Fechar modal">✕</button>
+    </div>
+    <div style="display:grid;gap:14px">
+      <label class="field">
+        <span>Modelo Faster-Whisper:</span>
+        <select class="input" id="whisper-model-select">
+          <option value="tiny">Tiny (Rápido, CPU)</option>
+          <option value="base" selected>Base (Equilibrado)</option>
+          <option value="small">Small (Alta Precisão)</option>
+          <option value="medium">Medium (Qualidade Máxima)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Dispositivo de Execução Whisper:</span>
+        <select class="input" id="whisper-device-select">
+          <option value="auto" selected>Automático (GPU se disponível)</option>
+          <option value="cuda">GPU NVIDIA (CUDA float16)</option>
+          <option value="cpu">CPU (int8 quantizado)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Encoder de Renderização:</span>
+        <select class="input" id="encoder-select">
+          <option value="auto">Automático</option>
+          <option value="libx264">CPU (libx264)</option>
+          <option value="h264_nvenc">NVIDIA GPU (NVENC)</option>
+        </select>
+      </label>
+      <div id="diag-status" class="card" style="padding:10px;font-size:12px;background:rgba(0,0,0,0.25)">
+        GPU Detectada: Verificando status…
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+        <button class="btn" id="hwModalCancelBtn">Cancelar</button>
+        <button class="btn btn-primary" id="btn-save-settings">Salvar Configurações</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============================== TOAST CONTAINER ============================== -->
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-<script src="app.js"></script>
+
+<!-- ============================== APP BOOTLOADER ============================== -->
+<script type="module" src="js/main.js?v=4.3.8"></script>
 </body>
 </html>
