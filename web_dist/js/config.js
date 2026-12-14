@@ -1,5 +1,5 @@
 /**
- * NiceClip Studio v4.2 - Configuration & Presets
+ * NiceClip Studio v4.4 - Configuration & Presets
  * Native Browser ES Module
  */
 
@@ -71,10 +71,10 @@ export const DEFAULT_CONFIG = {
   },
 };
 
-// Content Processing Presets
+// Content Processing Presets (emoji-free, studio nomenclature)
 export const CONTENT_PRESETS = {
   gaming_action: {
-    label: '🎮 Gameplay',
+    label: 'Gameplay',
     minDur: 18,
     maxDur: 42,
     tierS: 76,
@@ -82,7 +82,7 @@ export const CONTENT_PRESETS = {
     desc: 'Ação rápida, clutches e reações intensas (18s–42s).',
   },
   just_chatting: {
-    label: '💬 React / IRL',
+    label: 'React / IRL',
     minDur: 25,
     maxDur: 55,
     tierS: 72,
@@ -90,7 +90,7 @@ export const CONTENT_PRESETS = {
     desc: 'Bate-papo, reações faciais e humor (25s–55s).',
   },
   podcast: {
-    label: '🎙️ Podcast',
+    label: 'Podcast',
     minDur: 35,
     maxDur: 65,
     tierS: 70,
@@ -98,7 +98,7 @@ export const CONTENT_PRESETS = {
     desc: 'Diálogos, entrevistas e debates (35s–65s).',
   },
   fast_shorts: {
-    label: '⚡ Cortes Rápidos',
+    label: 'Cortes Rápidos',
     minDur: 12,
     maxDur: 28,
     tierS: 78,
@@ -107,57 +107,69 @@ export const CONTENT_PRESETS = {
   },
 };
 
-// Studio Karaoke Subtitle Style Presets
+// Studio Karaoke Subtitle Style Presets (aligned with CaptionStyleConfig)
 export const SUBTITLE_PRESETS = {
   mrbeast: {
+    name: 'MrBeast',
     fontFamily: 'Montserrat',
     fontSize: 84,
     primaryColor: '#FFFFFF',
     highlightColor: '#FFE600',
-    strokeWidth: 10,
+    strokeColor: '#000000',
+    strokeWidth: 8,
+    animationType: 'pop-in',
   },
   neon: {
+    name: 'Neon',
     fontFamily: 'Poppins',
     fontSize: 76,
     primaryColor: '#00FFCC',
     highlightColor: '#FF007F',
+    strokeColor: '#000000',
     strokeWidth: 6,
+    animationType: 'glow',
   },
   clean: {
+    name: 'Clean',
     fontFamily: 'Inter',
     fontSize: 68,
     primaryColor: '#FFFFFF',
     highlightColor: '#38BDF8',
+    strokeColor: '#000000',
     strokeWidth: 4,
+    animationType: 'fade',
   },
   bold: {
+    name: 'Bold',
     fontFamily: 'Impact',
     fontSize: 80,
-    primaryColor: '#FACC15',
+    primaryColor: '#FFFFFF',
     highlightColor: '#EF4444',
-    strokeWidth: 8,
+    strokeColor: '#000000',
+    strokeWidth: 10,
+    animationType: 'pop-in',
   },
 };
 
-// Studio Facecam Framing Presets (normalized 0.0 - 1.0 coords and pixel fallbacks)
+// Studio Facecam Framing Presets
 export const FACECAM_PRESETS = {
   top_left: { x: 40, y: 40, width: 480, height: 360 },
   top_right: { x: 1400, y: 40, width: 480, height: 360 },
   split_top: { x: 0, y: 0, width: 1920, height: 640 },
-  tl: { x: 0.02, y: 0.02, width: 0.26, height: 0.30 },
-  tr: { x: 0.72, y: 0.02, width: 0.26, height: 0.30 },
-  bl: { x: 0.02, y: 0.68, width: 0.26, height: 0.30 },
-  br: { x: 0.72, y: 0.68, width: 0.26, height: 0.30 },
+  tl: { x: 0.02, y: 0.02, width: 0.30, height: 0.30 },
+  tr: { x: 0.68, y: 0.02, width: 0.30, height: 0.30 },
+  bl: { x: 0.02, y: 0.68, width: 0.30, height: 0.30 },
+  br: { x: 0.68, y: 0.68, width: 0.30, height: 0.30 },
 };
 
 // View Titles and Subtitles
 export const VIEW_META = {
-  overview: ['Painel ao vivo', 'Acompanhe cada etapa do pipeline em tempo real'],
-  library: ['Biblioteca', 'Todas as lives processadas e seus cortes'],
-  studio: ['Estúdio 9:16', 'Enquadre a Facecam, ajuste legendas e exporte em 1080×1920'],
-  exports: ['Exportações', 'Vídeos MP4 9:16 prontos para publicar'],
-  settings: ['Configurações', 'Gerencie IA Whisper, Provedor LLM, Ingestão yt-dlp, Pesos e Estilo (sem precisar de .env)'],
-  system: ['Sistema', 'Saúde dos microsserviços, filas e hardware'],
+  overview: ['Painel ao vivo', 'Ingestão de VOD, monitor de pipeline e eventos em tempo real'],
+  library: ['Melhores Momentos', 'Cortes virais detectados por IA prontos para edição'],
+  studio: ['Estúdio 9:16', 'Edição vertical, Facecam, Live Sync e legendas dinâmicas'],
+  exports: ['Exportações', 'Galeria de cortes verticais 1080x1920 prontos para publicação'],
+  settings: ['Configurações', 'Modelos de IA, chaves de API, yt-dlp e preferências'],
+  system: ['Sistema & Diagnósticos', 'Saúde dos serviços, filas Redis, hardware e cache'],
 };
 
 // Guided 4-Step Stepper Mapping
@@ -170,14 +182,14 @@ export const STEP_MAP = {
 
 // Pipeline Creation Flow Nodes
 export const NODES = [
-  { id: 'gateway', name: 'Recepção', tech: 'Validação do link ou arquivo', queue: null, color: '#a78bfa', icon: 'bolt' },
-  { id: 'ingest', name: 'Download', tech: 'Obtenção do vídeo e áudio em alta', queue: 'ingest', color: '#22d3ee', icon: 'down' },
-  { id: 'ai', name: 'Transcrição & IA', tech: 'Legendas automáticas e Facecam', queue: 'ai', color: '#f472b6', icon: 'brain' },
-  { id: 'curator', name: 'Melhores Momentos', tech: 'Seleção dos trechos virais', queue: 'curate', color: '#fcd34d', icon: 'star' },
-  { id: 'render', name: 'Edição 9:16', tech: 'Corte vertical e renderização', queue: 'render', color: '#34d399', icon: 'film' },
+  { id: 'gateway', name: 'Recepção', tech: 'Validação do VOD ou arquivo', queue: null, color: '#A78BFA', icon: 'bolt' },
+  { id: 'ingest', name: 'Download', tech: 'Obtenção e normalização H.264', queue: 'ingest', color: '#06B6D4', icon: 'down' },
+  { id: 'ai', name: 'Transcrição & IA', tech: 'Faster-Whisper e Facecam', queue: 'ai', color: '#EC4899', icon: 'brain' },
+  { id: 'curator', name: 'Curadoria Viral', tech: 'ViralScorer e Copywriting LLM', queue: 'curate', color: '#F59E0B', icon: 'star' },
+  { id: 'render', name: 'Edição 9:16', tech: 'Composição vertical FFmpeg', queue: 'render', color: '#10B981', icon: 'film' },
 ];
 
-export const STEP_LABELS = ['Recepção', 'Download', 'Transcrição', 'Melhores Momentos', 'Pronto'];
+export const STEP_LABELS = ['Recepção', 'Download', 'Transcrição', 'Curadoria', 'Pronto'];
 
 export const STATUS_STAGE = {
   QUEUED: 0,
@@ -190,20 +202,20 @@ export const STATUS_STAGE = {
 
 // Event Feed Category Badges & Colors
 export const FEED_TAGS = {
-  sys: ['SISTEMA', 'rgb(139 92 246 / .18)', '#c4b5fd'],
-  QUEUED: ['NA FILA', 'rgb(167 139 250 / .18)', '#c4b5fd'],
-  DOWNLOADING: ['DOWNLOAD', 'rgb(34 211 238 / .15)', '#67e8f9'],
-  TRANSCRIBING: ['LEGENDAS', 'rgb(244 114 182 / .15)', '#f9a8d4'],
-  ANALYZING: ['ANÁLISE', 'rgb(244 114 182 / .15)', '#f9a8d4'],
-  SCORING: ['SELEÇÃO', 'rgb(252 211 77 / .15)', '#fde68a'],
-  COMPLETED: ['PRONTO', 'rgb(52 211 153 / .15)', '#6ee7b7'],
-  FAILED: ['ERRO', 'rgb(248 113 113 / .15)', '#fca5a5'],
-  err: ['ERRO', 'rgb(248 113 113 / .15)', '#fca5a5'],
-  render: ['EDIÇÃO', 'rgb(52 211 153 / .15)', '#6ee7b7'],
-  upload: ['ENVIO', 'rgb(34 211 238 / .15)', '#67e8f9'],
+  sys: ['SISTEMA', 'rgba(139, 92, 246, 0.16)', '#C4B5FD'],
+  QUEUED: ['NA FILA', 'rgba(167, 139, 250, 0.16)', '#C4B5FD'],
+  DOWNLOADING: ['DOWNLOAD', 'rgba(6, 182, 212, 0.16)', '#67E8F9'],
+  TRANSCRIBING: ['LEGENDAS', 'rgba(236, 72, 153, 0.16)', '#F9A8D4'],
+  ANALYZING: ['ANÁLISE', 'rgba(236, 72, 153, 0.16)', '#F9A8D4'],
+  SCORING: ['CURADORIA', 'rgba(245, 158, 11, 0.16)', '#FCD34D'],
+  COMPLETED: ['PRONTO', 'rgba(16, 185, 129, 0.16)', '#6EE7B7'],
+  FAILED: ['ERRO', 'rgba(239, 68, 68, 0.16)', '#FCA5A5'],
+  err: ['ERRO', 'rgba(239, 68, 68, 0.16)', '#FCA5A5'],
+  render: ['RENDER', 'rgba(16, 185, 129, 0.16)', '#6EE7B7'],
+  upload: ['UPLOAD', 'rgba(6, 182, 212, 0.16)', '#67E8F9'],
 };
 
-// Feather/Lucide SVG Icons Dictionary
+// Consistent Stroke SVG Icons Dictionary (stroke-width 1.8)
 export const ICONS = {
   bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
   down: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
@@ -213,6 +225,7 @@ export const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   play: '<path d="M7 4v16l13-8z" fill="currentColor"/>',
   pause: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -226,4 +239,9 @@ export const ICONS = {
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  hash: '<line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/>',
 };

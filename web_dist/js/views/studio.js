@@ -1,14 +1,13 @@
 /**
- * NiceClip Studio v4.2 - Studio 9:16 View Module
- * Visual Facecam reframing, ASS karaoke subtitle editor, split 9:16 preview, and render controls.
- * 
- * Includes Bug 2 Fix: step="0.01" on #stStart and #stEnd inputs to eliminate validity.stepMismatch
- * Includes Bug 3 Fix: dedupeHashtags on clip tags and viral post clipboard
- * 
- * @module views/studio
+ * NiceClip Studio v4.4 - Studio 9:16 NLE Workspace Module
+ * File: js/views/studio.js
+ *
+ * Full-viewport NLE layout (Left Dock [Roteiro & Sync / Copy & Tags / Clipes] |
+ * Center 9:16 Phone Mockup Stage | Right Dock [Facecam Crop + Render 1080x1920] |
+ * Bottom Full-Width Timeline Dock with RMS Waveform & Precision Nudge).
  */
 
-import { API, SUBTITLE_PRESETS, FACECAM_PRESETS } from '../config.js';
+import { API, SUBTITLE_PRESETS } from '../config.js';
 import { $, $$, esc, icon, fmtTime, normalizeBox, tierColor, dedupeHashtags } from '../utils.js';
 import { getState, setState } from '../state.js';
 import { api } from '../api.js';
@@ -30,12 +29,17 @@ export const studio = {
   start: 0,
   end: 0,
   words: [],
+  hashtags: [],
+  activeDockTab: 'sync',
+  activeSubPreset: 'mrbeast',
   hasFacecam: false,
   facecamBox: { x: 0.72, y: 0.04, width: 0.25, height: 0.28 },
   audioOffset: 0,
   audioCtx: null,
-  captionStyle: { fontFamily: 'Montserrat', fontSize: 76, primaryColor: '#FFFFFF', highlightColor: '#FFE600', strokeWidth: 8 },
+  captionStyle: { ...SUBTITLE_PRESETS.mrbeast },
 };
+
+let lastActiveWord = -1;
 
 async function ensureAudioContext() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -44,14 +48,18 @@ async function ensureAudioContext() {
     studio.audioCtx = new AudioContextClass();
   }
   if (studio.audioCtx.state === 'suspended') {
-    try { await studio.audioCtx.resume(); } catch (e) { console.warn('AudioContext resume failed:', e); }
+    try {
+      await studio.audioCtx.resume();
+    } catch (e) {
+      console.warn('AudioContext resume failed:', e);
+    }
   }
   return studio.audioCtx;
 }
 
 document.addEventListener('click', () => {
   if (studio.audioCtx && studio.audioCtx.state === 'suspended') {
-    studio.audioCtx.resume().catch(() => { });
+    studio.audioCtx.resume().catch(() => {});
   }
 }, { passive: true });
 
@@ -59,7 +67,9 @@ async function setupAudioDelay(v) {
   if (!v) return;
   if (Math.abs(studio.audioOffset || 0) < 0.01) {
     if (v._delayNode && studio.audioCtx) {
-      try { v._delayNode.delayTime.setTargetAtTime(0, studio.audioCtx.currentTime, 0.02); } catch (_) { }
+      try {
+        v._delayNode.delayTime.setTargetAtTime(0, studio.audioCtx.currentTime, 0.02);
+      } catch (_) {}
     }
     return;
   }
@@ -88,13 +98,37 @@ async function setupAudioDelay(v) {
 }
 
 export function setAudioOffset(val) {
-  const num = Math.max(-2.0, Math.min(6.0, Math.round(parseFloat(val) * 100) / 100));
+  const parsed = parseFloat(val);
+  const safeNum = Number.isFinite(parsed) ? parsed : 0;
+  const num = Math.max(-2.0, Math.min(6.0, Math.round(safeNum * 100) / 100));
   studio.audioOffset = num;
+
   const sign = num > 0 ? '+' : '';
+  const formatted = `${sign}${num.toFixed(2)}s`;
+
   const valEl = $('#stAudioOffsetVal');
-  if (valEl) valEl.textContent = `${sign}${num.toFixed(2)}s`;
+  if (valEl) valEl.textContent = formatted;
+
   const inputEl = $('#stAudioOffset');
-  if (inputEl) inputEl.value = num;
+  if (inputEl) {
+    inputEl.value = String(num);
+    inputEl.style.setProperty('--attr-min', inputEl.min || '-2');
+    inputEl.style.setProperty('--attr-max', inputEl.max || '6');
+    inputEl.style.setProperty('--control-value', String(num));
+    inputEl.setAttribute('aria-valuetext', formatted);
+  }
+
+  const modePill = $('#stAudioModePill');
+  if (modePill) {
+    const usesDelay = Math.abs(num) >= 0.01;
+    modePill.textContent = usesDelay ? `DelayNode ${formatted}` : 'Passthrough';
+    modePill.style.color = usesDelay ? 'var(--cyan)' : 'var(--text-2)';
+  }
+
+  $$('[data-audio-preset]').forEach((btn) => {
+    const pv = parseFloat(btn.dataset.audioPreset);
+    btn.classList.toggle('is-active', Math.abs(pv - num) < 0.01);
+  });
 
   ensureAudioContext().then((ctx) => {
     const v = studio.video;
@@ -102,7 +136,9 @@ export function setAudioOffset(val) {
       if (Math.abs(num) >= 0.01) {
         setupAudioDelay(v);
       } else if (v._delayNode && ctx) {
-        try { v._delayNode.delayTime.setTargetAtTime(0, ctx.currentTime, 0.02); } catch (_) { }
+        try {
+          v._delayNode.delayTime.setTargetAtTime(0, ctx.currentTime, 0.02);
+        } catch (_) {}
       }
     }
   });
@@ -120,7 +156,7 @@ export function pauseStudio() {
 export function playStudio() {
   const v = studio.video;
   if (v && v.paused) {
-    v.play().catch(() => { });
+    v.play().catch(() => {});
   }
 }
 
@@ -133,7 +169,7 @@ export function teardownStudioVideos() {
         v.pause();
         v.removeAttribute('src');
         v.load();
-      } catch { }
+      } catch (_) {}
     }
   });
   studio.video = null;
@@ -169,69 +205,135 @@ export function syncCamTransform() {
     vCam.style.left = leftPct + '%';
     vCam.style.top = topPct + '%';
   }
+  const coordsEl = $('#fcCoords');
+  if (coordsEl) {
+    coordsEl.innerHTML = `<span>X:${b.x.toFixed(2)} Y:${b.y.toFixed(2)}</span><span>${Math.round(b.width * 100)}% × ${Math.round(b.height * 100)}%</span>`;
+  }
+}
+
+function renderHashtagChips() {
+  const container = $('#stTags');
+  if (!container) return;
+  const tags = dedupeHashtags(studio.hashtags);
+  studio.hashtags = tags;
+  if (!tags.length) {
+    container.innerHTML = '<span class="dim">Sem hashtags</span>';
+    return;
+  }
+  container.innerHTML = tags.map((h) => `
+    <span class="tag-chip" data-tag="${esc(h)}">
+      <span>${esc(h)}</span>
+      <button type="button" class="tag-remove" data-remove-tag="${esc(h)}" aria-label="Remover ${esc(h)}">×</button>
+    </span>`).join('');
+}
+
+function addHashtagFromInput(raw) {
+  const incoming = dedupeHashtags(raw);
+  if (!incoming.length) return;
+  const before = studio.hashtags.length;
+  const merged = dedupeHashtags([...studio.hashtags, ...incoming]);
+  studio.hashtags = merged;
+  renderHashtagChips();
+  if (merged.length === before) {
+    toast.info('Hashtag já existente', incoming.join(' '));
+  }
+}
+
+function updateClipDurationReadout() {
+  const el = $('#stClipDur');
+  if (el) {
+    const dur = Math.max(0, (studio.end || 0) - (studio.start || 0));
+    el.textContent = `${dur.toFixed(2)}s`;
+  }
+}
+
+function setDockTab(tabName) {
+  studio.activeDockTab = tabName;
+  $$('.dock-tab').forEach((btn) => {
+    btn.setAttribute('aria-selected', String(btn.dataset.dockTab === tabName));
+  });
+  $$('.dock-pane').forEach((pane) => {
+    pane.hidden = pane.dataset.dockPane !== tabName;
+  });
+}
+
+function syncSubtitlePresetButtons() {
+  $$('[data-sub-preset]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.subPreset === studio.activeSubPreset));
+  });
 }
 
 export function renderStudio(entry) {
   const root = $('#studioRoot');
   if (!root) return;
 
-  if (!entry) {
-    const currentClipId = studio.clipId;
-    if (currentClipId) {
-      const existing = getState().clipIndex?.get(currentClipId);
-      if (existing) {
-        entry = existing;
-      }
-    }
+  if (!entry && studio.clipId) {
+    const existing = getState().clipIndex?.get(studio.clipId);
+    if (existing) entry = existing;
   }
 
   if (!entry) {
-    root.innerHTML = `<div class="card empty"><div class="ico">${icon('film', 24)}</div><b>Nenhum corte aberto</b><span>Escolha um corte na Biblioteca para revisar, enquadrar a Facecam e exportar.</span><button class="btn btn-primary" onclick="navigate('library')">Abrir biblioteca</button></div>`;
+    root.innerHTML = `
+      <div class="view-inner" style="padding:28px">
+        <div class="panel empty">
+          <div class="ico">${icon('film', 22)}</div>
+          <b>Nenhum corte aberto no Estúdio</b>
+          <span>Selecione um momento na Biblioteca para ajustar enquadramento, legendas e sincronia.</span>
+          <button type="button" class="btn btn-primary" onclick="navigate('library')">Abrir Biblioteca</button>
+        </div>
+      </div>`;
     return;
   }
 
   const { clip, live } = entry;
 
-  // --- FAST IN-PLACE CLIP SWITCH (Mesmo vídeo master da live) ---
+  // Fast in-place clip switch when sharing the same master VOD
   if ($('#stTrack') && studio.videoUrl === clip.rawVideoUrl) {
     pauseStudio();
     studio.clipId = clip.clipId;
-    studio.start = clip.startSec;
-    studio.end = clip.endSec;
+    studio.start = Number(clip.startSec || 0);
+    studio.end = Number(clip.endSec || 0);
     studio.words = clip.captions || [];
+    studio.hashtags = dedupeHashtags(clip.metadata?.hashtags);
     studio.hasFacecam = Boolean(clip.tracking?.has_facecam || clip.tracking?.facecam || clip.tracking?.facecam_box);
     studio.facecamBox = normalizeBox(clip.tracking?.facecam_box || clip.tracking?.facecam);
-    setAudioOffset(clip.audioOffsetSec || 0);
+    lastActiveWord = -1;
 
     const score = Math.round(clip.viralScore || 0);
     const tb = $('#stToolbarText');
     if (tb) tb.innerHTML = `${esc(live.video_title)} · <span class="mono dim">${esc(clip.clipId)}</span>`;
+
     const ring = $('#studioRoot .ring');
     if (ring) {
       ring.style.setProperty('--p', Math.min(100, score));
       ring.style.setProperty('--c', tierColor(clip.tier));
-      ring.dataset.v = score;
+      ring.dataset.v = String(score);
     }
+
     const cardTier = $('#stCardTier');
     if (cardTier) {
       cardTier.className = `tier tier-${esc(clip.tier)}`;
       cardTier.textContent = clip.tier;
     }
+
     const phoneBadge = $('#stPhoneBadge');
     if (phoneBadge) {
       phoneBadge.className = `tier tier-${esc(clip.tier)} phone-badge`;
       phoneBadge.textContent = clip.tier;
     }
+
     if ($('#stTitle')) $('#stTitle').value = clip.metadata?.title || '';
     if ($('#stDesc')) $('#stDesc').value = clip.metadata?.description || '';
-    if ($('#stTags')) {
-      const tags = dedupeHashtags(clip.metadata?.hashtags);
-      $('#stTags').innerHTML = tags.map((h) => `<span class="tag">${esc(h)}</span>`).join('') || '<span class="dim">—</span>';
-    }
-    if ($('#stStart')) $('#stStart').value = clip.startSec.toFixed(2);
-    if ($('#stEnd')) $('#stEnd').value = clip.endSec.toFixed(2);
+    renderHashtagChips();
+
+    if ($('#stStart')) $('#stStart').value = studio.start.toFixed(2);
+    if ($('#stEnd')) $('#stEnd').value = studio.end.toFixed(2);
+    updateClipDurationReadout();
+
     if ($('#stWhy')) {
-      $('#stWhy').innerHTML = clip.metadata?.reasoning ? `<b style="color:var(--text-1)">Por que viraliza:</b> ${esc(clip.metadata.reasoning)}` : '';
+      $('#stWhy').innerHTML = clip.metadata?.reasoning
+        ? `<b style="color:var(--text-0)">Por que viraliza:</b> ${esc(clip.metadata.reasoning)}`
+        : '';
     }
 
     const vSingle = $('#stVideoSingle');
@@ -260,14 +362,17 @@ export function renderStudio(entry) {
     studio.fcVideo = vFc;
 
     syncCamTransform();
+    setAudioOffset(clip.audioOffsetSec || 0);
 
     if ($('#stWords')) {
-      $('#stWords').innerHTML = studio.words.map((w, i) => `<button class="word" data-w="${i}">${esc(w.text)}</button>`).join('') || '<span class="dim">Sem legendas para este corte.</span>';
+      $('#stWords').innerHTML = studio.words.map((w, i) => `<button type="button" class="word" data-w="${i}">${esc(w.text)}</button>`).join('') || '<span class="dim">Sem legendas para este corte.</span>';
     }
-    if ($('#stWordsCount')) $('#stWordsCount').textContent = `${studio.words.length} palavras · clique para pular · duplo clique para editar`;
+    if ($('#stWordsCount')) {
+      $('#stWordsCount').textContent = `${studio.words.length} palavras`;
+    }
 
     root.querySelectorAll('.mini-clip').forEach((b) => {
-      b.setAttribute('aria-current', b.dataset.clip === clip.clipId);
+      b.setAttribute('aria-current', String(b.dataset.clip === clip.clipId));
     });
 
     buildTimeline();
@@ -283,15 +388,13 @@ export function renderStudio(entry) {
         studio.video.currentTime = studio.start;
         if (studio.hasFacecam && studio.camVideo) studio.camVideo.currentTime = studio.start;
         if (studio.fcVideo) studio.fcVideo.currentTime = studio.start + Math.min(2, (studio.end - studio.start) * 0.25);
-      } catch (err) {
-        console.warn('[studio] Seek error:', err);
-      }
+      } catch (_) {}
     }
     drawFrame();
     return;
   }
 
-  // --- FULL RENDER (Novo vídeo master ou primeira inicialização) ---
+  // Full NLE workspace mount
   if (studio.videoUrl && studio.videoUrl !== clip.rawVideoUrl) {
     teardownStudioVideos();
   }
@@ -299,159 +402,274 @@ export function renderStudio(entry) {
   studio.videoUrl = clip.rawVideoUrl;
   pauseStudio();
   studio.clipId = clip.clipId;
-  studio.start = clip.startSec;
-  studio.end = clip.endSec;
+  studio.start = Number(clip.startSec || 0);
+  studio.end = Number(clip.endSec || 0);
   studio.words = clip.captions || [];
+  studio.hashtags = dedupeHashtags(clip.metadata?.hashtags);
   studio.hasFacecam = Boolean(clip.tracking?.has_facecam || clip.tracking?.facecam || clip.tracking?.facecam_box);
   studio.facecamBox = normalizeBox(clip.tracking?.facecam_box || clip.tracking?.facecam);
   studio.audioOffset = clip.audioOffsetSec || 0;
+  lastActiveWord = -1;
 
   const score = Math.round(clip.viralScore || 0);
-  const siblings = [...(live.clips || [])].sort((a, b) => b.viralScore - a.viralScore);
-  const uniqueTags = dedupeHashtags(clip.metadata?.hashtags);
+  const siblings = [...(live.clips || [])].sort((a, b) => (b.viralScore || 0) - (a.viralScore || 0));
+  const clipDur = Math.max(0, studio.end - studio.start).toFixed(2);
+  const offsetSign = studio.audioOffset > 0 ? '+' : '';
+  const offsetText = `${offsetSign}${studio.audioOffset.toFixed(2)}s`;
 
   root.innerHTML = `
-  <div class="toolbar">
-    <button class="btn btn-sm btn-ghost" onclick="navigate('library')">${icon('back', 15)}Biblioteca</button>
-    <span class="muted" id="stToolbarText" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(live.video_title)} · <span class="mono dim">${esc(clip.clipId)}</span></span>
-  </div>
-  <div class="studio">
-    <div class="studio-col">
-      <div class="card">
-        <div class="card-head">
-          <span class="tier tier-${esc(clip.tier)}" id="stCardTier">${esc(clip.tier)}</span>
-          <h2>Detalhes do corte</h2>
-          <div class="right"><div class="ring" style="--p:${Math.min(100, score)};--c:${tierColor(clip.tier)}" data-v="${score}"></div></div>
-        </div>
-        <div style="display:grid;gap:14px">
-          <label class="field"><span>Título</span><input class="input" id="stTitle" value="${esc(clip.metadata?.title || '')}" /></label>
-          <label class="field"><span>Descrição</span><textarea class="input" id="stDesc" rows="3">${esc(clip.metadata?.description || '')}</textarea></label>
-          <div class="field"><span>Hashtags</span><div class="tags" id="stTags">${uniqueTags.map((h) => `<span class="tag">${esc(h)}</span>`).join('') || '<span class="dim">—</span>'}</div></div>
-          <div class="range-row">
-            <label class="field"><span>Início (s)</span><div class="num">
-              <button class="btn btn-icon btn-sm" data-nudge="start:-0.5" aria-label="Início −0,5s">−</button>
-              <input class="input" id="stStart" type="number" step="0.01" min="0" value="${clip.startSec.toFixed(2)}" />
-              <button class="btn btn-icon btn-sm" data-nudge="start:0.5" aria-label="Início +0,5s">+</button></div></label>
-            <label class="field"><span>Fim (s)</span><div class="num">
-              <button class="btn btn-icon btn-sm" data-nudge="end:-0.5" aria-label="Fim −0,5s">−</button>
-              <input class="input" id="stEnd" type="number" step="0.01" min="0" value="${clip.endSec.toFixed(2)}" />
-              <button class="btn btn-icon btn-sm" data-nudge="end:0.5" aria-label="Fim +0,5s">+</button></div></label>
-          </div>
-          <div class="field" style="margin-top:4px">
-            <span>Estilos de Legenda Karaokê (Presets 1-Clique):</span>
-            <div class="subtitle-presets">
-              <button class="subtitle-preset-btn" data-sub-preset="mrbeast" style="color:#FFE600">⚡ MrBeast</button>
-              <button class="subtitle-preset-btn" data-sub-preset="neon" style="color:#00FFCC">💎 Neon Cyan</button>
-              <button class="subtitle-preset-btn" data-sub-preset="clean" style="color:#38BDF8">✨ Clean White</button>
-              <button class="subtitle-preset-btn" data-sub-preset="bold" style="color:#FACC15">🔥 Bold Pop</button>
-            </div>
-          </div>
-          <button class="btn btn-primary" id="stSave">${icon('save', 15)}Salvar alterações</button>
-          <div id="stWhy" class="muted" style="font-size:12.5px">${clip.metadata?.reasoning ? `<b style="color:var(--text-1)">Por que viraliza:</b> ${esc(clip.metadata.reasoning)}` : ''}</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Transcrição</h2><span class="sub" id="stWordsCount">${studio.words.length} palavras · clique para pular · duplo clique para editar</span></div>
-        <div class="words" id="stWords">${studio.words.map((w, i) => `<button class="word" data-w="${i}">${esc(w.text)}</button>`).join('') || '<span class="dim">Sem legendas para este corte.</span>'}</div>
+  <div class="studio-shell">
+    <!-- TOP STUDIO BAR -->
+    <div class="studio-topbar">
+      <button type="button" class="btn btn-sm btn-ghost" onclick="navigate('library')">
+        ${icon('back', 14)}<span>Biblioteca</span>
+      </button>
+      <span class="tier tier-${esc(clip.tier)}" id="stCardTier">${esc(clip.tier)}</span>
+      <div class="ring ring-sm" style="--p:${Math.min(100, score)};--c:${tierColor(clip.tier)}" data-v="${score}" aria-label="Viral score ${score}"></div>
+      <div class="studio-crumb" id="stToolbarText">${esc(live.video_title)} · <span class="mono dim">${esc(clip.clipId)}</span></div>
+      <div class="studio-topbar-actions">
+        <button type="button" class="btn btn-sm" id="stSave" title="Salvar alterações no corte (Ctrl+S)">
+          ${icon('save', 14)}<span>Salvar</span>
+        </button>
+        <button type="button" class="btn btn-sm btn-primary" id="stExport">
+          ${icon('film', 14)}<span>Renderizar 9:16</span>
+        </button>
       </div>
     </div>
 
-    <div class="stage-wrap">
-      <div class="phone">
-        <div class="phone-screen" id="phoneScreen">
-          <span class="tier tier-${esc(clip.tier)} phone-badge" id="stPhoneBadge">${esc(clip.tier)}</span>
-          <!-- Modo Split 9:16 (Topo 35% Facecam + Base 65% Gameplay) -->
-          <div class="phone-split" id="stSplitWrap" ${studio.hasFacecam ? '' : 'hidden'}>
-            <div class="phone-split-top" id="stSplitTop">
-              <video id="stCamVideo" muted playsinline preload="auto" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}"></video>
+    <!-- 3-COLUMN NLE WORKSPACE -->
+    <div class="studio-workspace">
+      <!-- LEFT DOCK: TRANSCRIPT & SYNC / COPY & TAGS / SIBLINGS -->
+      <aside class="studio-dock studio-dock-left" aria-label="Controles de edição">
+        <div class="dock-tabs" role="tablist">
+          <button type="button" class="dock-tab" role="tab" data-dock-tab="sync" aria-selected="true">Roteiro &amp; Sync</button>
+          <button type="button" class="dock-tab" role="tab" data-dock-tab="copy" aria-selected="false">Copy &amp; Tags</button>
+          <button type="button" class="dock-tab" role="tab" data-dock-tab="clips" aria-selected="false">Clipes (${siblings.length})</button>
+        </div>
+
+        <!-- TAB 1: TRANSCRIPT + KARAOKE + LIVE SYNC -->
+        <div class="dock-pane" data-dock-pane="sync">
+          <div class="dock-section">
+            <div class="dock-section-head">
+              <h3>Transcrição interativa</h3>
+              <span class="mono" id="stWordsCount">${studio.words.length} palavras</span>
             </div>
-            <div class="phone-split-bot">
-              <video id="stVideoSplit" playsinline preload="auto" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}"></video>
+            <div class="words" id="stWords">${studio.words.map((w, i) => `<button type="button" class="word" data-w="${i}">${esc(w.text)}</button>`).join('') || '<span class="dim">Sem legendas para este corte.</span>'}</div>
+            <small class="dim">Clique para ir ao instante · duplo clique para corrigir palavra</small>
+          </div>
+
+          <div class="dock-section">
+            <div class="dock-section-head">
+              <h3>Estilo de legenda karaokê</h3>
+            </div>
+            <div class="subtitle-presets">
+              <button type="button" class="subtitle-preset-btn" data-sub-preset="mrbeast" aria-pressed="true">
+                <span class="preset-swatch" style="background:#FFE600"></span><span>MrBeast</span>
+              </button>
+              <button type="button" class="subtitle-preset-btn" data-sub-preset="neon" aria-pressed="false">
+                <span class="preset-swatch" style="background:#00FFCC"></span><span>Neon</span>
+              </button>
+              <button type="button" class="subtitle-preset-btn" data-sub-preset="clean" aria-pressed="false">
+                <span class="preset-swatch" style="background:#38BDF8"></span><span>Clean</span>
+              </button>
+              <button type="button" class="subtitle-preset-btn" data-sub-preset="bold" aria-pressed="false">
+                <span class="preset-swatch" style="background:#EF4444"></span><span>Bold</span>
+              </button>
             </div>
           </div>
-          <!-- Modo Único 9:16 -->
-          <video id="stVideoSingle" playsinline preload="auto" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}" ${studio.hasFacecam ? 'hidden' : ''}></video>
-          <div class="karaoke" id="stKaraoke"></div>
-          <div class="phone-loading" id="stLoading">Carregando vídeo…</div>
+
+          <div class="dock-section">
+            <div class="dock-section-head">
+              <h3>Live Sync de áudio</h3>
+              <span class="mono" id="stAudioModePill">${Math.abs(studio.audioOffset) >= 0.01 ? `DelayNode ${offsetText}` : 'Passthrough'}</span>
+            </div>
+            <div class="sync-panel">
+              <div class="sync-slider-row">
+                <button type="button" class="btn btn-xs" id="stAudioMinus" aria-label="Reduzir offset 0.1s">−0.1</button>
+                <input type="range" class="sync-slider" id="stAudioOffset" min="-2" max="6" step="0.05" value="${studio.audioOffset}" aria-label="Offset de sincronia de áudio em segundos" aria-valuetext="${offsetText}" />
+                <button type="button" class="btn btn-xs" id="stAudioPlus" aria-label="Aumentar offset 0.1s">+0.1</button>
+              </div>
+              <div class="inline-row" style="justify-content:space-between">
+                <span class="mono" id="stAudioOffsetVal" style="font-size:12.5px;font-weight:600">${offsetText}</span>
+                <button type="button" class="btn btn-xs btn-ghost" id="stAudioReset">Zerar (0s)</button>
+              </div>
+              <div class="sync-presets">
+                <button type="button" class="btn btn-xs" data-audio-preset="0">0s</button>
+                <button type="button" class="btn btn-xs" data-audio-preset="1.5">+1.5s</button>
+                <button type="button" class="btn btn-xs" data-audio-preset="2.5">+2.5s</button>
+                <button type="button" class="btn btn-xs" data-audio-preset="3.0">+3.0s</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: METADATA & HASHTAG EDITOR -->
+        <div class="dock-pane" data-dock-pane="copy" hidden>
+          <div class="dock-section">
+            <label class="field">
+              <span>Título do corte</span>
+              <input class="input" id="stTitle" value="${esc(clip.metadata?.title || '')}" />
+            </label>
+            <label class="field">
+              <span>Descrição</span>
+              <textarea class="input" id="stDesc" rows="3">${esc(clip.metadata?.description || '')}</textarea>
+            </label>
+          </div>
+
+          <div class="dock-section">
+            <div class="dock-section-head">
+              <h3>Hashtags (sem duplicação)</h3>
+              <button type="button" class="btn btn-xs btn-ghost" id="stCopyPostBtn">${icon('copy', 12)}<span>Copiar post</span></button>
+            </div>
+            <div class="tag-editor">
+              <div class="tags" id="stTags"></div>
+              <div class="tag-input-row">
+                <input type="text" class="input" id="stTagInput" placeholder="#gaming #clutch (Enter para adicionar)" aria-label="Adicionar hashtag" />
+                <button type="button" class="btn btn-sm" id="stAddTagBtn">Adicionar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dock-section">
+            <div id="stWhy" class="muted" style="font-size:12px">${clip.metadata?.reasoning ? `<b style="color:var(--text-0)">Por que viraliza:</b> ${esc(clip.metadata.reasoning)}` : 'Sem justificativa registrada.'}</div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SIBLING CLIPS -->
+        <div class="dock-pane" data-dock-pane="clips" hidden>
+          <div class="mini-clips">
+            ${siblings.map((c) => `
+              <button type="button" class="mini-clip" data-clip="${esc(c.clipId)}" aria-current="${c.clipId === clip.clipId}">
+                <span class="tier tier-${esc(c.tier)}">${esc(c.tier)}</span>
+                <span class="t">${esc(c.metadata?.title || c.clipId)}</span>
+                <span class="s">${Math.round(c.viralScore || 0)}</span>
+              </button>`).join('')}
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER STAGE: 9:16 PHONE MOCKUP & TRANSPORT -->
+      <div class="studio-stage">
+        <div class="phone-mockup">
+          <div class="phone-speaker-notch" aria-hidden="true"></div>
+          <div class="phone-screen" id="phoneScreen">
+            <span class="tier tier-${esc(clip.tier)} phone-badge" id="stPhoneBadge">${esc(clip.tier)}</span>
+            <div class="phone-split" id="stSplitWrap" ${studio.hasFacecam ? '' : 'hidden'}>
+              <div class="phone-split-top" id="stSplitTop">
+                <video id="stCamVideo" muted playsinline preload="auto" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}"></video>
+              </div>
+              <div class="phone-split-bot">
+                <video id="stVideoSplit" playsinline preload="auto" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}"></video>
+              </div>
+            </div>
+            <video id="stVideoSingle" playsinline preload="auto" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}" ${studio.hasFacecam ? 'hidden' : ''}></video>
+            <div class="karaoke karaoke-overlay" id="stKaraoke"></div>
+            <div class="phone-loading" id="stLoading">Carregando vídeo…</div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button type="button" class="play-btn" id="stPlay" aria-label="Reproduzir ou pausar">${icon('play', 14)}</button>
+          <span class="time" id="stTime">0:00 / 0:00</span>
+          <button type="button" class="btn btn-icon btn-ghost btn-xs" id="stLoop" aria-pressed="true" title="Loop automático no corte">${icon('loop', 14)}</button>
+          <button type="button" class="btn btn-icon btn-ghost btn-xs" id="stFit" title="Alternar preencher / encaixar">${icon('expand', 14)}</button>
         </div>
       </div>
-      <div class="transport">
-        <button class="play-btn" id="stPlay" aria-label="Reproduzir">${icon('play', 16)}</button>
-        <span class="time" id="stTime">0:00 / 0:00</span>
-        <button class="btn btn-icon btn-ghost" id="stLoop" aria-pressed="true" title="Repetir corte">${icon('loop', 16)}</button>
-        <button class="btn btn-icon btn-ghost" id="stFit" title="Alternar preencher / encaixar">${icon('expand', 16)}</button>
+
+      <!-- RIGHT DOCK: FACECAM CROP & RENDER DISPATCH -->
+      <aside class="studio-dock studio-dock-right" aria-label="Facecam e exportação">
+        <div class="dock-section">
+          <div class="dock-section-head">
+            <h3>${icon('crop', 13)}<span>Enquadramento Facecam</span></h3>
+            <label class="switch" style="padding:0;gap:6px">
+              <span style="font-size:11.5px">Split</span>
+              <input type="checkbox" id="fcEnable" ${studio.hasFacecam ? 'checked' : ''} />
+            </label>
+          </div>
+
+          <div id="fcEditorBody" style="display:grid;gap:8px" ${studio.hasFacecam ? '' : 'hidden'}>
+            <div class="fc-stage" id="fcStage">
+              <video id="fcVideo" muted playsinline preload="metadata" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}"></video>
+              <div class="fc-box" id="fcBox"><div class="fc-handle" id="fcHandle"></div></div>
+            </div>
+            <div class="fc-coords mono" id="fcCoords"></div>
+            <div class="fc-presets">
+              <button type="button" class="btn btn-xs" data-fc-preset="tl" title="Topo Esquerda">TL</button>
+              <button type="button" class="btn btn-xs" data-fc-preset="tr" title="Topo Direita">TR</button>
+              <button type="button" class="btn btn-xs" data-fc-preset="bl" title="Base Esquerda">BL</button>
+              <button type="button" class="btn btn-xs" data-fc-preset="br" title="Base Direita">BR</button>
+            </div>
+            <div class="range-row">
+              <button type="button" class="btn btn-sm" id="fcSaveClip">Salvar corte</button>
+              <button type="button" class="btn btn-sm btn-primary" id="fcSaveLive" title="Aplicar posição em todos os cortes desta live">Aplicar na live</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dock-section">
+          <div class="dock-section-head">
+            <h3>Opções de render 1080×1920</h3>
+            <span class="mono">FFmpeg</span>
+          </div>
+          <label class="switch"><span>Fundo desfocado (blur)</span><input type="checkbox" id="optBlur" checked /></label>
+          <label class="switch"><span>Normalizar áudio (−14 LUFS)</span><input type="checkbox" id="optNorm" checked /></label>
+          <label class="switch"><span>Queimar legendas karaokê</span><input type="checkbox" id="optCaps" checked /></label>
+          <div id="stRender"></div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="navigate('exports')">Abrir Exportações</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- BOTTOM FULL-WIDTH TIMELINE DOCK -->
+    <div class="studio-timeline-dock">
+      <div class="tl-controls-bar">
+        <div class="tl-trim-group">
+          <label for="stStart">Início</label>
+          <button type="button" class="btn btn-xs" data-nudge="start:-0.5" aria-label="Início −0,5s">−0.5</button>
+          <input class="input" id="stStart" type="number" step="0.01" min="0" value="${studio.start.toFixed(2)}" />
+          <button type="button" class="btn btn-xs" data-nudge="start:0.5" aria-label="Início +0,5s">+0.5</button>
+        </div>
+
+        <div class="tl-trim-group">
+          <label for="stEnd">Fim</label>
+          <button type="button" class="btn btn-xs" data-nudge="end:-0.5" aria-label="Fim −0,5s">−0.5</button>
+          <input class="input" id="stEnd" type="number" step="0.01" min="0" value="${studio.end.toFixed(2)}" />
+          <button type="button" class="btn btn-xs" data-nudge="end:0.5" aria-label="Fim +0,5s">+0.5</button>
+        </div>
+
+        <div class="tl-dur-badge mono">Duração: <b id="stClipDur" style="color:var(--text-0)">${clipDur}s</b></div>
       </div>
-      <div class="card timeline">
+
+      <div class="timeline">
         <div class="tl-ruler" id="stRuler"></div>
         <div class="tl-track" id="stTrack" role="slider" aria-label="Linha do tempo do corte" tabindex="0">
           <div class="tl-energy" id="stEnergy"></div>
           <div id="stTlWords"></div>
-          <div class="tl-head" id="stHead" style="left:0"></div>
+          <div class="tl-head" id="stHead"></div>
         </div>
-      </div>
-    </div>
-
-    <div class="studio-col">
-      <!-- SELETOR VISUAL DE FACECAM -->
-      <div class="card fc-card">
-        <div class="card-head" style="margin-bottom:6px">
-          <h2 style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${icon('crop', 15)} Enquadramento Facecam</h2>
-          <div class="right">
-            <label class="switch" style="padding:0;font-size:12px">Split <input type="checkbox" id="fcEnable" ${studio.hasFacecam ? 'checked' : ''} /></label>
-          </div>
-        </div>
-        <div id="fcEditorBody" style="display:grid;gap:10px" ${studio.hasFacecam ? '' : 'hidden'}>
-          <small class="muted">Arraste a caixa azul sobre a webcam no quadro 16:9 ou use os cantos rápidos:</small>
-          <div class="fc-stage" id="fcStage">
-            <video id="fcVideo" muted playsinline preload="metadata" crossorigin="anonymous" src="${esc(clip.rawVideoUrl)}"></video>
-            <div class="fc-box" id="fcBox"><div class="fc-handle" id="fcHandle"></div></div>
-          </div>
-          <div class="fc-presets">
-            <button class="btn btn-sm" data-fc-preset="tl">↖ Topo Esq</button>
-            <button class="btn btn-sm" data-fc-preset="tr">↗ Topo Dir</button>
-            <button class="btn btn-sm" data-fc-preset="bl">↙ Base Esq</button>
-            <button class="btn btn-sm" data-fc-preset="br">↘ Base Dir</button>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-            <button class="btn btn-sm" id="fcSaveClip" style="padding:6px 6px;font-size:11.5px;white-space:nowrap;justify-content:center">Salvar no corte</button>
-            <button class="btn btn-sm btn-primary" id="fcSaveLive" title="Aplica esta posição de Facecam em todos os cortes desta live" style="padding:6px 6px;font-size:11.5px;white-space:nowrap;justify-content:center">Aplicar na live toda</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Exportar 9:16 (Passo 4)</h2><span class="sub">go-niceclip-render</span></div>
-        <label class="switch">Fundo desfocado (blur) <input type="checkbox" id="optBlur" checked /></label>
-        <label class="switch">Normalizar áudio (−14 LUFS) <input type="checkbox" id="optNorm" checked /></label>
-        <label class="switch">Queimar legendas karaokê <input type="checkbox" id="optCaps" checked /></label>
-        <button class="btn btn-primary" id="stExport" style="width:100%;margin-top:10px">${icon('film', 16)}Renderizar MP4 1080×1920</button>
-        <button class="btn btn-ghost btn-sm" onclick="navigate('exports')" style="width:100%;margin-top:6px">Ir para Exportações & Downloads ➔</button>
-        <div id="stRender" style="margin-top:14px"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Outros cortes</h2><span class="sub">${siblings.length} nesta live</span></div>
-        <div class="mini-clips">${siblings.map((c) => `
-          <button class="mini-clip" data-clip="${esc(c.clipId)}" aria-current="${c.clipId === clip.clipId}">
-            <span class="tier tier-${esc(c.tier)}">${esc(c.tier)}</span>
-            <span class="t">${esc(c.metadata?.title || c.clipId)}</span>
-            <span class="s">${Math.round(c.viralScore)}</span>
-          </button>`).join('')}</div>
       </div>
     </div>
   </div>`;
 
-  // ---- Configura Vídeos Principal, Cam (Split) e Miniatura 16:9 ----
+  // Restore active dock tab & preset states
+  setDockTab(studio.activeDockTab || 'sync');
+  syncSubtitlePresetButtons();
+  renderHashtagChips();
+
+  // Dock tabs switcher
+  root.querySelectorAll('.dock-tab').forEach((btn) => {
+    btn.addEventListener('click', () => setDockTab(btn.dataset.dockTab));
+  });
+
+  // Wire video elements
   const vSingle = $('#stVideoSingle');
   const vSplit = $('#stVideoSplit');
   const vCam = $('#stCamVideo');
   const vFc = $('#fcVideo');
 
-  const getActiveMasterVideo = () => (studio.hasFacecam ? vSplit : vSingle);
-  studio.video = getActiveMasterVideo();
+  studio.video = studio.hasFacecam ? vSplit : vSingle;
   studio.camVideo = vCam;
   studio.fcVideo = vFc;
-
   syncCamTransform();
 
   const wireMasterVideo = (v) => {
@@ -464,10 +682,12 @@ export function renderStudio(entry) {
           studio.end = v.duration;
           if ($('#stStart')) $('#stStart').value = '0.00';
           if ($('#stEnd')) $('#stEnd').value = v.duration.toFixed(2);
+          updateClipDurationReadout();
           buildTimeline();
         } else if (studio.end > v.duration) {
           studio.end = v.duration;
           if ($('#stEnd')) $('#stEnd').value = v.duration.toFixed(2);
+          updateClipDurationReadout();
           buildTimeline();
         }
       }
@@ -475,7 +695,7 @@ export function renderStudio(entry) {
         v.currentTime = studio.start;
         if (studio.hasFacecam && vCam) vCam.currentTime = studio.start;
         if (vFc) vFc.currentTime = studio.start + Math.min(2, (studio.end - studio.start) * 0.25);
-      } catch (_) { }
+      } catch (_) {}
     });
     v.addEventListener('loadeddata', () => { if (v === studio.video && $('#stLoading')) $('#stLoading').hidden = true; });
     v.addEventListener('canplay', () => { if (v === studio.video && $('#stLoading')) $('#stLoading').hidden = true; });
@@ -495,14 +715,17 @@ export function renderStudio(entry) {
     v.addEventListener('play', () => {
       if (v !== studio.video) return;
       if ($('#stLoading')) $('#stLoading').hidden = true;
-      if ($('#stPlay')) $('#stPlay').innerHTML = icon('pause', 16);
+      if ($('#stPlay')) $('#stPlay').innerHTML = icon('pause', 14);
       setupAudioDelay(v);
-      if (studio.hasFacecam && vCam) { vCam.currentTime = v.currentTime; vCam.play().catch(() => { }); }
+      if (studio.hasFacecam && vCam) {
+        vCam.currentTime = v.currentTime;
+        vCam.play().catch(() => {});
+      }
       tick();
     });
     v.addEventListener('pause', () => {
       if (v !== studio.video) return;
-      if ($('#stPlay')) $('#stPlay').innerHTML = icon('play', 16);
+      if ($('#stPlay')) $('#stPlay').innerHTML = icon('play', 14);
       if (vCam) vCam.pause();
       cancelAnimationFrame(studio.raf);
       drawFrame();
@@ -533,83 +756,61 @@ export function renderStudio(entry) {
         if (studio.end > v.duration) studio.end = v.duration;
       }
       if (v.currentTime < studio.start || v.currentTime >= studio.end - 0.05) {
-        try { v.currentTime = studio.start; } catch (_) { }
+        try { v.currentTime = studio.start; } catch (_) {}
       }
-      const playPromise = v.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          console.warn('[studio] Falha na reprodução:', err);
-          if (v.error || !v.readyState) {
-            try {
-              v.load();
-              v.currentTime = studio.start;
-              v.play().catch((e2) => {
-                toast.err('Erro ao reproduzir vídeo', e2?.message || 'Formato não suportado pelo navegador');
-              });
-              return;
-            } catch (_) { }
-          }
-          toast.err('Erro ao reproduzir vídeo', err?.message || 'Formato não suportado pelo navegador');
-        });
-      }
+      v.play().catch((err) => {
+        toast.err('Erro ao reproduzir vídeo', err?.message || 'Formato não suportado pelo navegador');
+      });
     } else {
       v.pause();
     }
   };
 
-  const stPlayBtn = $('#stPlay');
-  if (stPlayBtn) stPlayBtn.onclick = togglePlay;
-  const phoneScreen = $('#phoneScreen');
-  if (phoneScreen) phoneScreen.addEventListener('click', togglePlay);
+  $('#stPlay')?.addEventListener('click', togglePlay);
+  $('#phoneScreen')?.addEventListener('click', togglePlay);
 
   const stLoopBtn = $('#stLoop');
   if (stLoopBtn) {
+    stLoopBtn.setAttribute('aria-pressed', String(studio.loop));
     stLoopBtn.onclick = (e) => {
       studio.loop = !studio.loop;
-      e.currentTarget.setAttribute('aria-pressed', studio.loop);
-      e.currentTarget.style.color = studio.loop ? 'var(--violet-2)' : '';
-    };
-    stLoopBtn.style.color = 'var(--violet-2)';
-  }
-
-  const stFitBtn = $('#stFit');
-  if (stFitBtn) {
-    stFitBtn.onclick = () => {
-      studio.fit = studio.fit === 'cover' ? 'contain' : 'cover';
-      if (vSingle) vSingle.className = studio.fit === 'contain' ? 'contain' : '';
+      e.currentTarget.setAttribute('aria-pressed', String(studio.loop));
     };
   }
 
-  // ---- Toggle e Interação do Seletor de Facecam ----
-  const fcEnable = $('#fcEnable');
-  if (fcEnable) {
-    fcEnable.addEventListener('change', (e) => {
-      const curTime = studio.video?.currentTime || studio.start;
-      pauseStudio();
-      studio.hasFacecam = e.target.checked;
-      if ($('#fcEditorBody')) $('#fcEditorBody').hidden = !studio.hasFacecam;
-      if ($('#stSplitWrap')) $('#stSplitWrap').hidden = !studio.hasFacecam;
-      if (vSingle) vSingle.hidden = studio.hasFacecam;
+  $('#stFit')?.addEventListener('click', () => {
+    studio.fit = studio.fit === 'cover' ? 'contain' : 'cover';
+    if (vSingle) vSingle.className = studio.fit === 'contain' ? 'contain' : '';
+    if (vSplit) vSplit.className = studio.fit === 'contain' ? 'contain' : '';
+  });
 
-      if (studio.hasFacecam) {
-        if (vSplit && (!vSplit.getAttribute('src') || vSplit.src !== clip.rawVideoUrl)) vSplit.src = clip.rawVideoUrl;
-        if (vCam && (!vCam.getAttribute('src') || vCam.src !== clip.rawVideoUrl)) vCam.src = clip.rawVideoUrl;
-        if (vSingle) vSingle.pause();
-        studio.video = vSplit;
-      } else {
-        if (vSingle && (!vSingle.getAttribute('src') || vSingle.src !== clip.rawVideoUrl)) vSingle.src = clip.rawVideoUrl;
-        if (vSplit) vSplit.pause();
-        if (vCam) vCam.pause();
-        studio.video = vSingle;
-      }
+  // Facecam toggle & pointer drag/resize with [0..1] clamping
+  $('#fcEnable')?.addEventListener('change', (e) => {
+    const curTime = studio.video?.currentTime || studio.start;
+    pauseStudio();
+    studio.hasFacecam = e.target.checked;
+    if ($('#fcEditorBody')) $('#fcEditorBody').hidden = !studio.hasFacecam;
+    if ($('#stSplitWrap')) $('#stSplitWrap').hidden = !studio.hasFacecam;
+    if (vSingle) vSingle.hidden = studio.hasFacecam;
 
-      try {
-        if (studio.video) studio.video.currentTime = curTime;
-        if (vCam && studio.hasFacecam) vCam.currentTime = curTime;
-      } catch (_) { }
-      syncCamTransform();
-    });
-  }
+    if (studio.hasFacecam) {
+      if (vSplit && (!vSplit.getAttribute('src') || vSplit.src !== clip.rawVideoUrl)) vSplit.src = clip.rawVideoUrl;
+      if (vCam && (!vCam.getAttribute('src') || vCam.src !== clip.rawVideoUrl)) vCam.src = clip.rawVideoUrl;
+      if (vSingle) vSingle.pause();
+      studio.video = vSplit;
+    } else {
+      if (vSingle && (!vSingle.getAttribute('src') || vSingle.src !== clip.rawVideoUrl)) vSingle.src = clip.rawVideoUrl;
+      if (vSplit) vSplit.pause();
+      if (vCam) vCam.pause();
+      studio.video = vSingle;
+    }
+
+    try {
+      if (studio.video) studio.video.currentTime = curTime;
+      if (vCam && studio.hasFacecam) vCam.currentTime = curTime;
+    } catch (_) {}
+    syncCamTransform();
+  });
 
   const fcStage = $('#fcStage');
   const fcBox = $('#fcBox');
@@ -620,14 +821,15 @@ export function renderStudio(entry) {
       e.stopPropagation();
       fcBox.setPointerCapture(e.pointerId);
       const rect = fcStage.getBoundingClientRect();
-      const startX = e.clientX, startY = e.clientY;
+      const startX = e.clientX;
+      const startY = e.clientY;
       const orig = { ...studio.facecamBox };
       const onMove = (ev) => {
         const dx = (ev.clientX - startX) / rect.width;
         const dy = (ev.clientY - startY) / rect.height;
         if (isResize) {
-          studio.facecamBox.width = Math.min(1 - orig.x, Math.max(0.12, orig.width + dx));
-          studio.facecamBox.height = Math.min(1 - orig.y, Math.max(0.12, orig.height + dy));
+          studio.facecamBox.width = Math.min(1 - orig.x, Math.max(0.1, orig.width + dx));
+          studio.facecamBox.height = Math.min(1 - orig.y, Math.max(0.1, orig.height + dy));
         } else {
           studio.facecamBox.x = Math.min(1 - orig.width, Math.max(0, orig.x + dx));
           studio.facecamBox.y = Math.min(1 - orig.height, Math.max(0, orig.y + dy));
@@ -639,63 +841,95 @@ export function renderStudio(entry) {
     });
   }
 
-  root.querySelectorAll('[data-fc-preset]').forEach((btn) => btn.addEventListener('click', () => {
-    const p = btn.dataset.fcPreset;
-    const w = 0.26, h = 0.30, m = 0.02;
-    if (p === 'tl' || p === 'top_left') studio.facecamBox = { x: m, y: m, width: w, height: h };
-    if (p === 'tr' || p === 'top_right') studio.facecamBox = { x: 1 - w - m, y: m, width: w, height: h };
-    if (p === 'bl') studio.facecamBox = { x: m, y: 1 - h - m, width: w, height: h };
-    if (p === 'br') studio.facecamBox = { x: 1 - w - m, y: 1 - h - m, width: w, height: h };
-    if (p === 'split_top') studio.facecamBox = { x: 0, y: 0, width: 1.0, height: 0.35 };
-    syncCamTransform();
-  }));
+  root.querySelectorAll('[data-fc-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.fcPreset;
+      const w = 0.30;
+      const h = 0.30;
+      const m = 0.02;
+      if (p === 'tl' || p === 'top_left') studio.facecamBox = { x: m, y: m, width: w, height: h };
+      if (p === 'tr' || p === 'top_right') studio.facecamBox = { x: 1 - w - m, y: m, width: w, height: h };
+      if (p === 'bl') studio.facecamBox = { x: m, y: 1 - h - m, width: w, height: h };
+      if (p === 'br') studio.facecamBox = { x: 1 - w - m, y: 1 - h - m, width: w, height: h };
+      syncCamTransform();
+    });
+  });
 
-  root.querySelectorAll('[data-sub-preset]').forEach((btn) => btn.addEventListener('click', () => {
-    const key = btn.dataset.subPreset;
-    const preset = SUBTITLE_PRESETS[key];
-    if (preset) {
-      studio.captionStyle = { ...studio.captionStyle, ...preset };
-      toast.ok(`Legenda: ${key.toUpperCase()}`, `Preset aplicado com destaque ${preset.highlightColor}`);
-      drawFrame();
-    }
-  }));
-
-  const fcSaveClip = $('#fcSaveClip');
-  if (fcSaveClip) {
-    fcSaveClip.onclick = async () => {
-      await saveClip();
-    };
-  }
-
-  const fcSaveLive = $('#fcSaveLive');
-  if (fcSaveLive) {
-    fcSaveLive.onclick = async () => {
-      try {
-        const jobId = live?.job_id || live?.jobId || clip.jobId || clip.job_id;
-        if (!jobId) throw new Error('ID da live não encontrado');
-        const res = await api(`/api/lives/${encodeURIComponent(jobId)}/facecam`, {
-          method: 'PATCH',
-          body: studio.facecamBox,
-        });
-        const state = getState();
-        for (const [, entry] of (state.clipIndex || [])) {
-          if (entry.live?.job_id === jobId || entry.live?.jobId === jobId || entry.clip?.jobId === jobId) {
-            entry.clip.tracking = entry.clip.tracking || {};
-            entry.clip.tracking.has_facecam = studio.hasFacecam;
-            entry.clip.tracking.layout_type = studio.hasFacecam ? 'split_gameplay_facecam' : 'standard';
-            entry.clip.tracking.facecam = { ...studio.facecamBox };
-            entry.clip.tracking.facecam_box = { ...studio.facecamBox };
-          }
-        }
-        toast.ok('Facecam aplicada na live inteira!', `${res.updated_clips || 0} cortes atualizados.`);
-        await loadLives();
-      } catch (err) {
-        toast.err('Falha ao aplicar Facecam na live', err.message);
+  root.querySelectorAll('[data-sub-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.subPreset;
+      const preset = SUBTITLE_PRESETS[key];
+      if (preset) {
+        studio.activeSubPreset = key;
+        studio.captionStyle = { ...studio.captionStyle, ...preset };
+        syncSubtitlePresetButtons();
+        lastActiveWord = -1;
+        drawFrame();
+        toast.ok(`Legenda ${preset.name || key.toUpperCase()}`, 'Estilo aplicado ao preview e ao render.');
       }
-    };
-  }
+    });
+  });
 
-  // ---- Timeline & Busca ----
+  $('#fcSaveClip')?.addEventListener('click', saveClip);
+  $('#fcSaveLive')?.addEventListener('click', async () => {
+    try {
+      const jobId = live?.job_id || live?.jobId || clip.jobId || clip.job_id;
+      if (!jobId) throw new Error('ID da live não encontrado');
+      const res = await api(`/api/lives/${encodeURIComponent(jobId)}/facecam`, {
+        method: 'PATCH',
+        body: studio.facecamBox,
+      });
+      const state = getState();
+      for (const [, item] of state.clipIndex || []) {
+        if (item.live?.job_id === jobId || item.live?.jobId === jobId || item.clip?.jobId === jobId) {
+          item.clip.tracking = item.clip.tracking || {};
+          item.clip.tracking.has_facecam = studio.hasFacecam;
+          item.clip.tracking.layout_type = studio.hasFacecam ? 'split_gameplay_facecam' : 'standard';
+          item.clip.tracking.facecam = { ...studio.facecamBox };
+          item.clip.tracking.facecam_box = { ...studio.facecamBox };
+        }
+      }
+      toast.ok('Facecam aplicada na live', `${res.updated_clips || 0} cortes atualizados.`);
+      await loadLives();
+    } catch (err) {
+      toast.err('Falha ao aplicar Facecam', err.message);
+    }
+  });
+
+  // Hashtag interactive editor
+  $('#stTags')?.addEventListener('click', (e) => {
+    const rmBtn = e.target.closest('[data-remove-tag]');
+    if (!rmBtn) return;
+    const tag = rmBtn.dataset.removeTag;
+    studio.hashtags = studio.hashtags.filter((t) => t.toLowerCase() !== String(tag).toLowerCase());
+    renderHashtagChips();
+  });
+
+  const tagInput = $('#stTagInput');
+  tagInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      if (tagInput.value.trim()) {
+        addHashtagFromInput(tagInput.value);
+        tagInput.value = '';
+      }
+    } else if (e.key === 'Backspace' && !tagInput.value && studio.hashtags.length) {
+      studio.hashtags.pop();
+      renderHashtagChips();
+    }
+  });
+
+  $('#stAddTagBtn')?.addEventListener('click', () => {
+    if (tagInput?.value.trim()) {
+      addHashtagFromInput(tagInput.value);
+      tagInput.value = '';
+      tagInput.focus();
+    }
+  });
+
+  $('#stCopyPostBtn')?.addEventListener('click', () => copyClipPost(studio.clipId));
+
+  // Timeline scrubbing & keyboard shortcuts
   const track = $('#stTrack');
   if (track) {
     const seekFromX = (x) => {
@@ -718,80 +952,90 @@ export function renderStudio(entry) {
       if (!v) return;
       if (e.key === 'ArrowRight') v.currentTime = Math.min(studio.end, v.currentTime + 1);
       if (e.key === 'ArrowLeft') v.currentTime = Math.max(studio.start, v.currentTime - 1);
-      if (e.key === ' ') { e.preventDefault(); $('#stPlay')?.click(); }
+      if (e.key === ' ') {
+        e.preventDefault();
+        $('#stPlay')?.click();
+      }
     });
   }
 
+  // Transcript word seek & inline word edit
   const stWords = $('#stWords');
   if (stWords) {
     stWords.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-w]'); if (!b) return;
+      const b = e.target.closest('[data-w]');
+      if (!b) return;
       const w = studio.words[+b.dataset.w];
       if (w && studio.video) studio.video.currentTime = studio.start + w.start;
     });
 
     stWords.addEventListener('dblclick', (e) => {
-      const b = e.target.closest('[data-w]'); if (!b) return;
+      const b = e.target.closest('[data-w]');
+      if (!b) return;
       const idx = +b.dataset.w;
       const w = studio.words[idx];
       if (!w) return;
       const currentText = w.text || '';
-      const newText = prompt('Editar palavra da legenda (v4.2):', currentText);
+      const newText = prompt('Editar palavra da legenda:', currentText);
       if (newText !== null && newText.trim() !== '' && newText.trim() !== currentText) {
         w.text = newText.trim();
         b.textContent = w.text;
-        toast.ok('Legenda alterada!', `Palavra ajustada para "${w.text}". Clique em "Salvar Corte" para persistir.`);
+        lastActiveWord = -1;
         drawFrame();
+        toast.ok('Legenda alterada', `"${w.text}" — salve para persistir.`);
       }
     });
   }
 
-  // ---- Trim com step="0.01" para evitar validity.stepMismatch (Bug 2) ----
+  // Trim & nudge (step="0.01")
   const syncRange = () => {
     studio.start = Math.max(0, parseFloat($('#stStart')?.value) || 0);
     studio.end = Math.max(studio.start + 0.1, parseFloat($('#stEnd')?.value) || studio.start + 1);
+    updateClipDurationReadout();
     buildTimeline();
     drawFrame();
   };
 
-  const stStart = $('#stStart');
-  if (stStart) stStart.addEventListener('change', syncRange);
-  const stEnd = $('#stEnd');
-  if (stEnd) stEnd.addEventListener('change', syncRange);
+  $('#stStart')?.addEventListener('change', syncRange);
+  $('#stEnd')?.addEventListener('change', syncRange);
 
-  root.querySelectorAll('[data-nudge]').forEach((b) => b.addEventListener('click', () => {
-    const [k, d] = b.dataset.nudge.split(':');
-    const inp = k === 'start' ? $('#stStart') : $('#stEnd');
-    if (inp) {
-      inp.value = Math.max(0, (parseFloat(inp.value) || 0) + parseFloat(d)).toFixed(2);
-      syncRange();
-      if (studio.video) {
-        studio.video.currentTime = k === 'start' ? studio.start : Math.max(studio.start, studio.end - 2);
+  root.querySelectorAll('[data-nudge]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const [k, d] = b.dataset.nudge.split(':');
+      const inp = k === 'start' ? $('#stStart') : $('#stEnd');
+      if (inp) {
+        inp.value = Math.max(0, (parseFloat(inp.value) || 0) + parseFloat(d)).toFixed(2);
+        syncRange();
+        if (studio.video) {
+          studio.video.currentTime = k === 'start' ? studio.start : Math.max(studio.start, studio.end - 2);
+        }
       }
-    }
-  }));
+    });
+  });
 
-  const stSave = $('#stSave');
-  if (stSave) stSave.onclick = saveClip;
-  const stExport = $('#stExport');
-  if (stExport) stExport.onclick = exportClip;
+  $('#stSave')?.addEventListener('click', saveClip);
+  $('#stExport')?.addEventListener('click', exportClip);
 
-  root.querySelectorAll('.mini-clip').forEach((b) => b.addEventListener('click', () => {
-    const entry = getState().clipIndex?.get(b.dataset.clip);
-    if (entry) renderStudio(entry);
-  }));
+  root.querySelectorAll('.mini-clip').forEach((b) => {
+    b.addEventListener('click', () => {
+      const nextEntry = getState().clipIndex?.get(b.dataset.clip);
+      if (nextEntry) renderStudio(nextEntry);
+    });
+  });
 
+  // Live Sync audio slider & controls
   const audioSlider = $('#stAudioOffset');
   if (audioSlider) {
-    audioSlider.oninput = (e) => setAudioOffset(e.target.value);
+    audioSlider.addEventListener('input', (e) => setAudioOffset(e.target.value));
     $('#stAudioMinus')?.addEventListener('click', () => setAudioOffset((studio.audioOffset || 0) - 0.1));
     $('#stAudioPlus')?.addEventListener('click', () => setAudioOffset((studio.audioOffset || 0) + 0.1));
     $('#stAudioReset')?.addEventListener('click', () => setAudioOffset(0));
     root.querySelectorAll('[data-audio-preset]').forEach((btn) => {
-      btn.onclick = () => setAudioOffset(parseFloat(btn.dataset.audioPreset));
+      btn.addEventListener('click', () => setAudioOffset(parseFloat(btn.dataset.audioPreset)));
     });
   }
 
+  setAudioOffset(studio.audioOffset);
   buildTimeline();
   loadEnergy(live.job_id);
   updateStudioRender(clip.clipId);
@@ -811,7 +1055,8 @@ export function buildTimeline() {
   const tlWords = $('#stTlWords');
   if (tlWords) {
     tlWords.innerHTML = studio.words.map((w, i) => {
-      const s = w.start + offset, e = w.end + offset;
+      const s = w.start + offset;
+      const e = w.end + offset;
       if (e < 0 || s > dur) return '';
       return `<div class="tl-word" data-tw="${i}" style="left:${(s / dur) * 100}%;width:${Math.max(0.6, ((e - s) / dur) * 100)}%">${esc(w.text)}</div>`;
     }).join('');
@@ -821,23 +1066,31 @@ export function buildTimeline() {
 
 async function loadEnergy(jobId) {
   const state = getState();
-  if (!jobId || state.energyCache?.has(jobId)) { renderEnergy(); return; }
+  if (!jobId || state.energyCache?.has(jobId)) {
+    renderEnergy();
+    return;
+  }
   state.energyCache?.set(jobId, null);
   try {
     const job = await api('/api/jobs/' + encodeURIComponent(jobId));
     state.energyCache?.set(jobId, job?.audio_energy_map || null);
-  } catch { }
+  } catch (_) {}
   renderEnergy();
 }
 
 function renderEnergy() {
-  const el = $('#stEnergy'); if (!el) return;
+  const el = $('#stEnergy');
+  if (!el) return;
   const state = getState();
   const live = state.clipIndex?.get(studio.clipId)?.live;
   const map = live && state.energyCache?.get(live.job_id);
-  if (!map?.points?.length) { el.innerHTML = ''; return; }
+  if (!map?.points?.length) {
+    el.innerHTML = '';
+    return;
+  }
   const pts = map.points.filter((p) => p.time >= studio.start && p.time <= studio.end);
-  const bins = 90, out = new Array(bins).fill(0);
+  const bins = 90;
+  const out = new Array(bins).fill(0);
   for (const p of pts) {
     const i = Math.min(bins - 1, Math.floor(((p.time - studio.start) / (studio.end - studio.start)) * bins));
     out[i] = Math.max(out[i], p.rms);
@@ -865,7 +1118,6 @@ function tick() {
   }
 }
 
-let lastActiveWord = -1;
 export function drawFrame() {
   const v = studio.video;
   const head = $('#stHead');
@@ -873,6 +1125,7 @@ export function drawFrame() {
   const dur = Math.max(0.1, studio.end - studio.start);
   const rel = v.currentTime - studio.start;
   head.style.left = Math.min(100, Math.max(0, (rel / dur) * 100)) + '%';
+
   const stTime = $('#stTime');
   if (stTime) {
     stTime.textContent = `${fmtTime(Math.max(0, rel))} / ${fmtTime(dur)}`;
@@ -887,21 +1140,27 @@ export function drawFrame() {
     const next = words.findIndex((w) => w.start > t);
     idx = next > 0 && t - words[next - 1].end < 0.6 ? next - 1 : -1;
   }
+
   const caps = $('#optCaps')?.checked !== false;
   if (idx !== lastActiveWord) {
     lastActiveWord = idx;
     const k = $('#stKaraoke');
     if (k) {
-      if (idx < 0 || !caps) k.innerHTML = '';
-      else {
+      if (idx < 0 || !caps) {
+        k.innerHTML = '';
+      } else {
         const style = studio.captionStyle || {};
         if (style.fontFamily) k.style.fontFamily = style.fontFamily;
         if (style.highlightColor) k.style.setProperty('--gold', style.highlightColor);
         if (style.primaryColor) k.style.color = style.primaryColor;
         const blockStart = Math.floor(idx / 3) * 3;
-        k.innerHTML = words.slice(blockStart, blockStart + 3).map((w, i) => `<span class="${blockStart + i === idx ? 'on' : ''}">${esc(w.text)}</span>`).join('');
+        k.innerHTML = words
+          .slice(blockStart, blockStart + 3)
+          .map((w, i) => `<span class="${blockStart + i === idx ? 'on' : ''}">${esc(w.text)}</span>`)
+          .join('');
       }
     }
+
     $$('#stWords .word.on').forEach((b) => b.classList.remove('on'));
     $$('#stTlWords .tl-word.on').forEach((b) => b.classList.remove('on'));
     if (idx >= 0) {
@@ -934,9 +1193,11 @@ export async function saveClip() {
     facecam_box: studio.hasFacecam ? studio.facecamBox : null,
     facecam: studio.hasFacecam ? studio.facecamBox : null,
   };
+  const cleanTags = dedupeHashtags(studio.hashtags);
   const body = {
     title: $('#stTitle')?.value || '',
     description: $('#stDesc')?.value || '',
+    hashtags: cleanTags,
     startSec: studio.start,
     endSec: studio.end,
     audioOffsetSec: studio.audioOffset || 0,
@@ -945,7 +1206,7 @@ export async function saveClip() {
   };
   try {
     await api('/api/clips/' + encodeURIComponent(id), { method: 'PATCH', body });
-    toast.ok('Corte salvo', 'Metadados e enquadramento da Facecam gravados no PostgreSQL');
+    toast.ok('Corte salvo', 'Metadados, hashtags e Facecam gravados no PostgreSQL.');
     await loadLives();
     const entry = getState().clipIndex?.get(id);
     if (entry) renderStudio(entry);
@@ -972,6 +1233,7 @@ export async function exportClip() {
     audioOffsetSec: studio.audioOffset || 0,
     useBlurBg: Boolean($('#optBlur')?.checked),
     audioNormalize: Boolean($('#optNorm')?.checked),
+    captionStyle: studio.captionStyle,
     tracking,
     captions: $('#optCaps')?.checked !== false ? (studio.words || []) : [{ text: ' ', start: 0, end: 0.01 }],
   };
@@ -1001,25 +1263,31 @@ export async function exportClip() {
 
 export function updateStudioRender(clipId) {
   if (clipId !== studio.clipId) return;
-  const box = $('#stRender'); if (!box) return;
+  const box = $('#stRender');
+  if (!box) return;
   const state = getState();
   const r = state.renders?.get(clipId);
   const mine = (state.exports || []).filter((x) => x.filename?.includes(clipId.replace(/[^a-zA-Z0-9_-]/g, '_'))).slice(0, 1)[0];
   const btn = $('#stExport');
+
   if (!r) {
     if (btn) btn.disabled = false;
-    box.innerHTML = mine ? exportResult(mine, 'Última exportação') : '<div class="muted" style="font-size:12.5px">O render roda em segundo plano — você pode navegar à vontade e acompanhar pelo painel.</div>';
+    box.innerHTML = mine
+      ? exportResult(mine, 'Última exportação')
+      : '<div class="muted" style="font-size:12px">O render roda em segundo plano — acompanhe aqui ou em Exportações.</div>';
     return;
   }
-  const done = (r.pct ?? 0) >= 100, failed = r.status === 'FAILED';
+
+  const done = (r.pct ?? 0) >= 100;
+  const failed = r.status === 'FAILED';
   if (btn) btn.disabled = !done && !failed;
   box.innerHTML = `
     <div class="render-box">
-      <div class="top"><span>${failed ? 'Falhou' : done ? 'Concluído' : 'Renderizando…'}</span><b>${Math.round(r.pct || 0)}%</b></div>
+      <div class="top"><span>${failed ? 'Falhou' : done ? 'Concluído' : 'Renderizando…'}</span><b class="mono">${Math.round(r.pct || 0)}%</b></div>
       <progress max="100" value="${Math.round(r.pct || 0)}" class="${failed ? 'err' : done ? 'ok' : ''}" aria-label="Progresso do render"></progress>
       <div class="render-log">${(r.log || []).slice(-8).map((l) => `<span>› ${esc(l)}</span>`).join('')}</div>
     </div>
-    ${done && mine ? `<div style="margin-top:12px">${exportResult(mine, 'Resultado')}</div>` : ''}`;
+    ${done && mine ? `<div style="margin-top:8px">${exportResult(mine, 'Resultado')}</div>` : ''}`;
 }
 
 function exportResult(x, label) {
@@ -1027,11 +1295,11 @@ function exportResult(x, label) {
   const downloadUrl = x.downloadUrl?.startsWith('http') ? x.downloadUrl : `${API}${x.downloadUrl}`;
   return `
     <div class="result">
-      <div class="muted" style="font-size:12px">${label} · ${x.fileSizeMb || '—'} MB</div>
+      <div class="muted mono" style="font-size:11.5px">${label} · ${x.fileSizeMb || '—'} MB</div>
       <video controls preload="metadata" src="${esc(downloadUrl)}"></video>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
-        <a class="btn btn-sm btn-primary" href="${esc(downloadUrl)}" download>${icon('down', 14)}Baixar MP4</a>
-        <button class="btn btn-sm" onclick="copyClipPost('${clipId}')">${icon('star', 14)}Copiar Post Viral</button>
+      <div class="inline-row">
+        <a class="btn btn-sm btn-primary" href="${esc(downloadUrl)}" download>${icon('down', 13)}<span>Baixar MP4</span></a>
+        <button type="button" class="btn btn-sm" onclick="copyClipPost('${esc(clipId)}')">${icon('copy', 13)}<span>Copiar post</span></button>
       </div>
     </div>`;
 }
@@ -1040,11 +1308,12 @@ export function copyClipPost(clipId) {
   const cId = clipId || studio.clipId;
   const entry = getState().clipIndex?.get(cId);
   const clip = entry?.clip;
-  const title = clip?.metadata?.title || $('#stTitle')?.value || 'Momento épico da live!';
-  const tags = dedupeHashtags(clip?.metadata?.hashtags || ['#shorts', '#viral', '#gaming', '#twitch', '#clutch']).join(' ');
+  const title = $('#stTitle')?.value || clip?.metadata?.title || 'Momento destaque da live';
+  const tagsSource = cId === studio.clipId && studio.hashtags.length ? studio.hashtags : (clip?.metadata?.hashtags || ['#shorts', '#viral', '#gaming']);
+  const tags = dedupeHashtags(tagsSource).join(' ');
   const text = `${title}\n\n${tags}`;
-  const copyDone = () => toast.ok('Metadados Copiados!', 'Título e hashtags copiados com sucesso.');
-  if (navigator.clipboard && navigator.clipboard.writeText) {
+  const copyDone = () => toast.ok('Post copiado', 'Título e hashtags na área de transferência.');
+  if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).then(copyDone).catch(() => fallbackCopy(text));
   } else {
     fallbackCopy(text);
@@ -1058,7 +1327,7 @@ function fallbackCopy(text) {
   ta.select();
   document.execCommand('copy');
   document.body.removeChild(ta);
-  toast.ok('Copiado!', 'Título e hashtags na área de transferência.');
+  toast.ok('Post copiado', 'Título e hashtags na área de transferência.');
 }
 
 export function initStudio() {
@@ -1068,6 +1337,13 @@ export function initStudio() {
   window.addEventListener('niceclip:render-progress', (e) => {
     if (e.detail?.clipId) {
       updateStudioRender(e.detail.clipId);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && getState().view === 'studio' && studio.clipId) {
+      e.preventDefault();
+      saveClip();
     }
   });
 }

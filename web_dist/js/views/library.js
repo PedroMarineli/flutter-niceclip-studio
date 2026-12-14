@@ -1,16 +1,6 @@
 /**
- * NiceClip Studio v4.2 - Library View Module (Blueprint)
+ * NiceClip Studio v4.4 - Library View Module
  * File: js/views/library.js
- * 
- * Features:
- * - Grouped Live Sessions with Duration, Initials Avatar & Tier Distribution Bar
- * - Modern Clip Cards with Single Animated Viral Score Ring (Bug & Finding 2 Fix)
- * - Deduplicated Normalized Hashtags (#gaming #clutch) via dedupeHashtags()
- * - Visual Peak Reasoning Box (Acoustic Energy %, Motion %, Trigger Pills)
- * - Instant Text Search (Title, ID, Transcript, Summary) & Tier Filter (All, S, A, B)
- * - Sorting by Viral Score, Timeline Order, or Duration
- * - Lazy Video Preview Player Integration with 0 Initial Network Sockets
- * - 1-Click Studio 9:16 Opening and Direct Render Actions
  */
 
 import { $, $$, esc, icon, fmtDur, fmtDate, fmtTime, dedupeHashtags } from '../utils.js';
@@ -18,22 +8,19 @@ import { getState, setState } from '../state.js';
 import { api } from '../api.js';
 import { toast } from '../ui/toast.js';
 import { navigate } from '../router.js';
-import { renderClipPreview, getTierColor } from '../ui/player.js';
+import { renderClipPreview } from '../ui/player.js';
 
 let libFilter = { q: '', tier: 'all', sort: 'score' };
 
 const quote = (c) => (c.captions || []).slice(0, 18).map((w) => w.text).join(' ');
 
-/**
- * Loads processed lives from the gateway and hydrates the reactive store.
- */
 export async function loadLives() {
   try {
     const lives = await api('/api/lives');
     if (Array.isArray(lives)) {
       const clipIndex = new Map();
       for (const live of lives) {
-        for (const clip of (live.clips || [])) {
+        for (const clip of live.clips || []) {
           clipIndex.set(clip.clipId, { clip, live });
         }
       }
@@ -47,9 +34,6 @@ export async function loadLives() {
   }
 }
 
-/**
- * Renders the full Library view, grouping clips by live session.
- */
 export function renderLibrary() {
   const root = $('#lives');
   if (!root) return;
@@ -57,11 +41,11 @@ export function renderLibrary() {
   const state = getState();
   if (!state.lives || !state.lives.length) {
     root.innerHTML = `
-      <div class="card empty">
-        <div class="ico">${icon('film', 24)}</div>
-        <b>Nenhum vídeo processado ainda</b>
-        <span>Importe seu primeiro vídeo ou VOD pelo Passo 1 para ver os melhores momentos.</span>
-        <button class="btn btn-primary" onclick="navigate('overview')">Ir para Passo 1: Importar</button>
+      <div class="panel empty">
+        <div class="ico">${icon('film', 20)}</div>
+        <b>Nenhum VOD processado ainda</b>
+        <span>Importe um VOD pelo Painel ao vivo para gerar os melhores momentos com IA.</span>
+        <button type="button" class="btn btn-primary" onclick="navigate('overview')">Ir para Ingestão</button>
       </div>`;
     return;
   }
@@ -70,13 +54,11 @@ export function renderLibrary() {
   const targetTier = libFilter.tier.toUpperCase();
 
   const html = state.lives.map((live) => {
-    let clips = (live.clips || []).filter((c) => {
-      // 1. Tier filtering
+    const clips = (live.clips || []).filter((c) => {
       const cTier = (c.tier || 'B').toUpperCase();
       if (targetTier !== 'ALL' && cTier !== targetTier) return false;
-
-      // 2. Text search query matching (matches title, clipId, live title, captions, summary)
       if (!query) return true;
+
       const cId = String(c.clipId || '').toLowerCase();
       const title = String(c.metadata?.title || '').toLowerCase();
       const liveTitle = String(live.video_title || '').toLowerCase();
@@ -88,6 +70,7 @@ export function renderLibrary() {
         c.metadata?.reasoning ||
         ''
       ).toLowerCase();
+      const triggers = (c.explanation?.speech_triggers || c.explanation?.speechTriggers || []).join(' ').toLowerCase();
 
       return (
         cId.includes(query) ||
@@ -95,13 +78,13 @@ export function renderLibrary() {
         liveTitle.includes(query) ||
         transcript.includes(query) ||
         desc.includes(query) ||
-        summary.includes(query)
+        summary.includes(query) ||
+        triggers.includes(query)
       );
     });
 
     if (!clips.length) return '';
 
-    // Sort clips according to user preference
     clips.sort((a, b) =>
       libFilter.sort === 'time'
         ? (a.startSec || 0) - (b.startSec || 0)
@@ -113,26 +96,25 @@ export function renderLibrary() {
     const all = live.clips || [];
     const cnt = (t) => all.filter((c) => (c.tier || 'B').toUpperCase() === t).length;
     const total = all.length || 1;
-    const initials = (live.video_title || 'V').trim().slice(0, 2).toUpperCase();
 
     return `
-      <article class="card live">
+      <article class="panel live">
         <header class="live-head">
           <div style="min-width:0;flex:1">
             <div class="live-title">${esc(live.video_title || live.job_id)}</div>
             <div class="live-meta">
-              <span>${all.length} melhores momentos</span>
-              ${live.video_duration ? `<span>${fmtDur(live.video_duration)} de vídeo</span>` : ''}
+              <span>${all.length} cortes</span>
+              ${live.video_duration ? `<span class="mono">${fmtDur(live.video_duration)}</span>` : ''}
               <span>${fmtDate(live.created_at)}</span>
               <span class="mono dim">#${esc(live.job_id)}</span>
             </div>
           </div>
           <div class="tierbar" title="S: ${cnt('S')} · A: ${cnt('A')} · B: ${cnt('B')}">
-            <span style="width:${(cnt('S') / total) * 100}%;background:var(--tier-s, #f59e0b)"></span>
-            <span style="width:${(cnt('A') / total) * 100}%;background:var(--tier-a, #8b5cf6)"></span>
-            <span style="width:${(cnt('B') / total) * 100}%;background:var(--tier-b, #06b6d4)"></span>
+            <span style="width:${(cnt('S') / total) * 100}%;background:var(--tier-s)"></span>
+            <span style="width:${(cnt('A') / total) * 100}%;background:var(--tier-a)"></span>
+            <span style="width:${(cnt('B') / total) * 100}%;background:var(--tier-b)"></span>
           </div>
-          <button class="btn btn-icon btn-ghost btn-danger" data-del-live="${esc(live.job_id)}" title="Excluir este vídeo e todos os seus cortes">
+          <button type="button" class="btn btn-icon btn-ghost btn-danger" data-del-live="${esc(live.job_id)}" title="Excluir este vídeo e todos os seus cortes" aria-label="Excluir VOD ${esc(live.video_title || live.job_id)}">
             ${icon('trash', 15)}
           </button>
         </header>
@@ -143,65 +125,74 @@ export function renderLibrary() {
             const r = state.renders?.get(c.clipId);
             const hasFc = Boolean(c.tracking?.has_facecam);
             const exp = c.explanation || {};
-            const acousticPct = Math.round(exp.acoustic_energy_percent ?? exp.AcousticEnergyPercent ?? 88);
-            const motionPct = Math.round(exp.visual_motion_percent ?? exp.VisualMotionPercent ?? 74);
-            const triggers = exp.speech_triggers ?? exp.SpeechTriggers ?? ['destaque', 'clutch'];
+            const acousticPct = Math.max(0, Math.min(100, Math.round(exp.acoustic_energy_percent ?? exp.acousticEnergyPercent ?? exp.AcousticEnergyPercent ?? 82)));
+            const motionPct = Math.max(0, Math.min(100, Math.round(exp.visual_motion_percent ?? exp.visualMotionPercent ?? exp.VisualMotionPercent ?? 70)));
+            const triggers = exp.speech_triggers ?? exp.speechTriggers ?? exp.SpeechTriggers ?? ['destaque'];
             const summary =
               exp.explanation_summary ??
+              exp.explanationSummary ??
               exp.ExplanationSummary ??
               c.metadata?.reasoning ??
-              (quote(c) ? `Pico acústico aos ${fmtTime(c.startSec)} com alta energia vocal.` : 'Destaque selecionado por energia e movimento.');
+              (quote(c) ? `Pico acústico aos ${fmtTime(c.startSec)} com energia vocal elevada.` : 'Momento selecionado por score multimodal.');
             const vidUrl = c.rawVideoUrl || live.raw_video_url || '';
             const uniqueTags = dedupeHashtags(c.metadata?.hashtags);
-            const duration = Math.round(c.durationSec || (c.endSec - c.startSec));
+            const duration = Math.round(c.durationSec || Math.max(0, (c.endSec || 0) - (c.startSec || 0)));
             const rawTitle = c.metadata?.title || 'Corte sem título';
             const cleanTitle = rawTitle.replace(/\s*[•·]\s*\[\d+:\d+(?::\d+)?\s*-\s*\d+:\d+(?::\d+)?\]$/, '').trim();
 
             return `
             <div class="clip-card" data-clip-id="${esc(c.clipId)}" data-clip="${esc(c.clipId)}">
-              <div class="clip-top">
-                <span class="tier tier-${esc(c.tier || 'B')}">${esc(c.tier || 'B')}</span>
-                <div class="viral-badge">Score: ${score}</div>
-                ${hasFc ? `<span class="pill" style="padding:2px 7px;font-size:10.5px;color:var(--cyan)">Facecam</span>` : ''}
-                ${r && (r.pct ?? 0) < 100 && r.status !== 'FAILED' ? `<span class="pill" style="padding:3px 8px;font-size:11px"><i class="dot busy"></i>${Math.round(r.pct || 0)}%</span>` : ''}
-              </div>
+              ${renderClipPreview(c, vidUrl)}
 
-              <div class="clip-title">${esc(cleanTitle)}</div>
+              <div class="clip-card-body">
+                <div class="clip-top">
+                  <span class="tier tier-${esc(c.tier || 'B')}">${esc(c.tier || 'B')}</span>
+                  <span class="viral-badge">Score ${score}</span>
+                  ${hasFc ? '<span class="pill" style="padding:2px 7px;font-size:10.5px;color:var(--cyan)">Facecam</span>' : ''}
+                  ${r && (r.pct ?? 0) < 100 && r.status !== 'FAILED' ? `<span class="pill" style="margin-left:auto"><i class="dot busy"></i><span class="mono">${Math.round(r.pct || 0)}%</span></span>` : ''}
+                </div>
 
-              <div class="clip-foot" style="margin:0">
-                <span>${icon('clock', 12)}${fmtTime(c.startSec)} → ${fmtTime(c.endSec)}</span>
-                <span style="font-weight:600;color:var(--text-1)">${duration}s</span>
-              </div>
+                <div class="clip-title">${esc(cleanTitle)}</div>
 
-              <p class="clip-reason">${esc(summary)}</p>
+                <div class="clip-foot">
+                  <span>${icon('clock', 12)}${fmtTime(c.startSec)} → ${fmtTime(c.endSec)}</span>
+                  <span>${duration}s</span>
+                </div>
 
-              <details class="clip-more">
-                <summary class="clip-more-toggle">
-                  <span>Métricas de IA</span>
-                  <span class="muted" style="font-size:11px">Áudio ${acousticPct}% · Movimento ${motionPct}%</span>
-                </summary>
-                <div class="explain-box">
-                  <div class="metric-bar acoustic-bar" style="width: ${acousticPct}%">Pico Acústico: ${acousticPct}%</div>
-                  <div class="metric-bar motion-bar" style="width: ${motionPct}%">Movimento: ${motionPct}%</div>
-                  <div class="trigger-pills">
-                    ${triggers.map((t) => `<span class="pill">${esc(t)}</span>`).join('')}
+                <p class="clip-reason">${esc(summary)}</p>
+
+                <div class="explain-box" aria-label="Explicabilidade viral">
+                  <div class="metric-row">
+                    <span class="metric-label">Áudio RMS</span>
+                    <div class="metric-track"><div class="metric-bar acoustic-bar" style="width:${acousticPct}%"></div></div>
+                    <span class="metric-val">${acousticPct}%</span>
                   </div>
-                  <div class="explanation-summary">${esc(summary)}</div>
-                  ${uniqueTags.length ? `
-                    <div class="clip-tags" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">
-                      ${uniqueTags.map((t) => `<span class="tag" style="font-size:10.5px">${esc(t)}</span>`).join('')}
+                  <div class="metric-row">
+                    <span class="metric-label">Movimento</span>
+                    <div class="metric-track"><div class="metric-bar motion-bar" style="width:${motionPct}%"></div></div>
+                    <span class="metric-val">${motionPct}%</span>
+                  </div>
+                  ${triggers.length ? `
+                    <div class="trigger-pills">
+                      ${triggers.slice(0, 4).map((t) => `<span class="trigger-pill">${esc(t)}</span>`).join('')}
                     </div>
                   ` : ''}
                 </div>
-              </details>
 
-              <div class="clip-actions">
-                <button class="btn btn-sm btn-primary" data-open-studio="${esc(c.clipId)}" style="flex:1">
-                  Estúdio 9:16
-                </button>
-                <button class="btn btn-sm" data-quick-export="${esc(c.clipId)}" title="Exportar corte direto em 1080x1920">
-                  Exportar
-                </button>
+                ${uniqueTags.length ? `
+                  <div class="clip-tags">
+                    ${uniqueTags.slice(0, 5).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
+                  </div>
+                ` : ''}
+
+                <div class="clip-actions">
+                  <button type="button" class="btn btn-sm btn-primary" data-open-studio="${esc(c.clipId)}" style="flex:1">
+                    Abrir no Estúdio
+                  </button>
+                  <button type="button" class="btn btn-sm" data-quick-export="${esc(c.clipId)}" title="Renderizar 9:16 direto em background">
+                    Exportar
+                  </button>
+                </div>
               </div>
             </div>`;
           }).join('')}
@@ -210,15 +201,12 @@ export function renderLibrary() {
   }).join('');
 
   root.innerHTML = html || `
-    <div class="card empty">
+    <div class="panel empty">
       <b>Nenhum corte encontrado</b>
-      <span>Tente outro filtro ou termo de busca.</span>
+      <span>Ajuste o termo de busca ou o filtro de tier.</span>
     </div>`;
 }
 
-/**
- * Initializes Library event listeners and search bindings.
- */
 export function initLibrary() {
   const libSearch = $('#libSearch');
   if (libSearch) {
@@ -246,15 +234,13 @@ export function initLibrary() {
   const libRefresh = $('#libRefresh');
   if (libRefresh) {
     libRefresh.addEventListener('click', () => {
-      loadLives().then(() => toast.info('Biblioteca atualizada', 'Lista de lives recarregada.'));
+      loadLives().then(() => toast.info('Biblioteca atualizada', 'Lista de VODs recarregada.'));
     });
   }
 
-  // Handle delegated clicks inside #lives
   const livesEl = $('#lives');
   if (livesEl) {
     livesEl.addEventListener('click', async (e) => {
-      // 1. Delete Live Action
       const delBtn = e.target.closest('[data-del-live]');
       if (delBtn) {
         e.stopPropagation();
@@ -262,7 +248,7 @@ export function initLibrary() {
         if (!confirm('Excluir este vídeo e todos os cortes associados do banco de dados?')) return;
         try {
           await api('/api/lives/' + encodeURIComponent(jobId), { method: 'DELETE' });
-          toast.ok('Vídeo excluído', `Live ${jobId} removida com sucesso.`);
+          toast.ok('VOD excluído', `Vídeo ${jobId} removido.`);
           loadLives();
         } catch (err) {
           toast.err('Erro ao excluir vídeo', err.message);
@@ -270,7 +256,6 @@ export function initLibrary() {
         return;
       }
 
-      // 2. Quick Export Action
       const expBtn = e.target.closest('[data-quick-export]');
       if (expBtn) {
         e.stopPropagation();
@@ -278,33 +263,30 @@ export function initLibrary() {
         const entry = getState().clipIndex?.get(clipId);
         if (!entry) return;
         const { clip } = entry;
+        const cfgStudio = getState().config?.studio || {};
         try {
           expBtn.disabled = true;
-          toast.info('Iniciando exportação 9:16', clip.metadata?.title || clipId);
-          await api('/api/render', {
+          toast.info('Renderização enfileirada', clip.metadata?.title || clipId);
+          await api(`/api/clips/${encodeURIComponent(clip.clipId)}/render?async=true`, {
             method: 'POST',
             body: {
-              clip_id: clip.clipId,
-              job_id: clip.jobId,
-              video_url: clip.rawVideoUrl,
-              start_sec: clip.startSec,
-              end_sec: clip.endSec,
-              title: clip.metadata?.title || 'Corte 9:16',
-              words: clip.captions || [],
-              has_facecam: Boolean(clip.tracking?.has_facecam),
-              facecam_box: clip.tracking?.facecam_box || { x: 0.72, y: 0.04, width: 0.25, height: 0.28 },
-              caption_style: getState().config?.studio || {},
+              startSec: clip.startSec,
+              endSec: clip.endSec,
+              audioOffsetSec: clip.audioOffsetSec || 0,
+              useBlurBg: cfgStudio.use_blur_bg_default !== false,
+              audioNormalize: cfgStudio.audio_normalize_default !== false,
+              tracking: clip.tracking || { has_facecam: false, layout_type: 'standard' },
+              captions: clip.captions || [],
             },
           });
           navigate('overview');
         } catch (err) {
-          toast.err('Falha ao exportar', err.message);
+          toast.err('Falha ao iniciar render', err.message);
           expBtn.disabled = false;
         }
         return;
       }
 
-      // 3. Open Studio Action (direct button or card click)
       const openBtn = e.target.closest('[data-open-studio]');
       if (openBtn) {
         e.stopPropagation();
@@ -315,16 +297,17 @@ export function initLibrary() {
         return;
       }
 
+      if (e.target.closest('[data-preview-unmute]')) {
+        return;
+      }
+
       const card = e.target.closest('.clip-card, [data-clip]');
-      if (card && card.dataset.clip) {
-        if (typeof window.openStudio === 'function') {
-          window.openStudio(card.dataset.clip);
-        }
+      if (card && card.dataset.clip && typeof window.openStudio === 'function') {
+        window.openStudio(card.dataset.clip);
       }
     });
   }
 
-  // Reactive listeners
   window.addEventListener('niceclip:lives-changed', () => {
     loadLives();
   });

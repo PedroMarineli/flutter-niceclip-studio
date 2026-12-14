@@ -1,15 +1,12 @@
 /**
- * NiceClip Studio v4.2 - Core Application Bootloader
- * 
- * Orchestrates ES module initialization, reactive state hydration,
- * WebSocket lifecycle, router activation, and global listeners.
- * 
+ * NiceClip Studio v4.4 - Core Application Bootloader
+ *
  * @module main
  */
 
 import { API, DEFAULT_CONFIG } from './config.js';
 import { $, fmtClock } from './utils.js';
-import { getState, setState } from './state.js';
+import { getState, setState, subscribe } from './state.js';
 import { api } from './api.js';
 import { initWebSocket } from './ws.js';
 import { initRouter, navigate, registerView } from './router.js';
@@ -17,21 +14,16 @@ import { toast } from './ui/toast.js';
 import { initSettingsModal, initOnboardingModal, openOnboarding } from './ui/modal.js';
 import { setupLazyPreviews, teardownAllPreviews } from './ui/player.js';
 
-// Modular Views
-import { initOverview, renderOverview } from './views/overview.js';
+import { initOverview, renderOverview, renderServiceDots } from './views/overview.js';
 import { initLibrary, renderLibrary } from './views/library.js';
 import { initStudio, renderStudio, teardownStudioVideos, openStudio } from './views/studio.js';
 import { initExports, renderExports, loadExports } from './views/exports.js';
 import { initSettings, renderSettings } from './views/settings.js';
 import { initSystem, renderSystem } from './views/system.js';
 
-// Expose navigation to global window for inline onclick attributes in HTML
 window.navigate = navigate;
 window.openStudio = openStudio;
 
-/**
- * Initializes the header clock timer.
- */
 function initClock() {
   const clockEl = $('#clock');
   if (!clockEl) return;
@@ -42,28 +34,65 @@ function initClock() {
   setInterval(update, 1000);
 }
 
-/**
- * Fetches initial data from the gateway and hydrates the reactive state store.
- */
+function initShellInteractions() {
+  // Mobile Sidebar Drawer
+  const mobileBtn = $('#mobileNavBtn');
+  const sidebar = $('#sidebar');
+  const backdrop = $('#sidebarBackdrop');
+
+  const toggleDrawer = (forceOpen) => {
+    if (!sidebar) return;
+    const isOpen = typeof forceOpen === 'boolean' ? forceOpen : !sidebar.classList.contains('is-open');
+    sidebar.classList.toggle('is-open', isOpen);
+    if (backdrop) backdrop.hidden = !isOpen;
+    if (mobileBtn) mobileBtn.setAttribute('aria-expanded', String(isOpen));
+  };
+
+  mobileBtn?.addEventListener('click', () => toggleDrawer());
+  backdrop?.addEventListener('click', () => toggleDrawer(false));
+
+  // Cluster Health Popover
+  const clusterBtn = $('#clusterHealthBtn');
+  const clusterPanel = $('#clusterHealthPanel');
+  if (clusterBtn && clusterPanel) {
+    clusterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = clusterPanel.hidden;
+      clusterPanel.hidden = !willOpen;
+      clusterBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!clusterPanel.hidden && !e.target.closest('.sidebar-foot')) {
+        clusterPanel.hidden = true;
+        clusterBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  // Keep sidebar nav counters synced globally
+  const syncNavCounts = () => {
+    const s = getState();
+    const clipsCount = s.clipIndex?.size || 0;
+    const exportsCount = s.exports?.length || 0;
+    const navClips = $('#navClips');
+    if (navClips) navClips.textContent = String(clipsCount);
+    const navExports = $('#navExports');
+    if (navExports) navExports.textContent = String(exportsCount);
+  };
+
+  subscribe('lives', syncNavCounts);
+  subscribe('clipIndex', syncNavCounts);
+  subscribe('exports', syncNavCounts);
+}
+
 async function loadInitialState() {
   try {
     const [cfg, lives, exportsData, snapshot] = await Promise.all([
-      api('/api/config').catch((err) => {
-        console.warn('[main] Config fetch fallback:', err);
-        return null;
-      }),
-      api('/api/lives').catch((err) => {
-        console.warn('[main] Lives fetch fallback:', err);
-        return [];
-      }),
-      api('/api/exports').catch((err) => {
-        console.warn('[main] Exports fetch fallback:', err);
-        return [];
-      }),
-      api('/api/system/pipeline').catch((err) => {
-        console.warn('[main] Pipeline fetch fallback:', err);
-        return null;
-      }),
+      api('/api/config').catch(() => null),
+      api('/api/lives').catch(() => []),
+      api('/api/exports').catch(() => []),
+      api('/api/system/pipeline').catch(() => null),
     ]);
 
     const patch = { gatewayOk: true };
@@ -78,14 +107,11 @@ async function loadInitialState() {
         studio: { ...DEFAULT_CONFIG.studio, ...(cfg.studio || {}) },
         youtube_cookies_path: cfg.youtube_cookies_path || null,
       };
-
       const rawRes = String(mergedConfig.ingest?.max_resolution || '1080p');
       mergedConfig.ingest.max_resolution = rawRes.endsWith('p') ? rawRes : `${rawRes}p`;
-
       if (mergedConfig.llm.provider === 'ollama' && !mergedConfig.onboarding_completed && !mergedConfig.llm.gemini_api_key) {
         mergedConfig.llm.provider = 'gemini';
       }
-
       patch.config = mergedConfig;
     }
 
@@ -93,7 +119,7 @@ async function loadInitialState() {
       patch.lives = lives;
       const clipIndex = new Map();
       for (const live of lives) {
-        for (const clip of (live.clips || [])) {
+        for (const clip of live.clips || []) {
           clipIndex.set(clip.clipId, { clip, live });
         }
       }
@@ -111,13 +137,10 @@ async function loadInitialState() {
     setState(patch);
   } catch (err) {
     console.error('[main] State initialization failure:', err);
-    toast.err('Erro de Conexão', 'Não foi possível carregar os dados iniciais do gateway.');
+    toast.err('Erro de conexão', 'Não foi possível carregar os dados iniciais do gateway.');
   }
 }
 
-/**
- * Periodically polls the gateway pipeline status for live node metrics.
- */
 function initBackgroundPolling() {
   setInterval(async () => {
     try {
@@ -131,23 +154,15 @@ function initBackgroundPolling() {
   }, 3000);
 }
 
-/**
- * Main application bootloader entry point.
- */
 async function boot() {
-  console.info(`[NiceClip Studio v4.2] Booting modular ES application · Gateway: ${API}`);
+  console.info(`[NiceClip Studio v4.4] Booting · Gateway: ${API}`);
 
-  // 1. Initialize topbar clock
   initClock();
-
-  // 2. Initialize UI controllers & modal listeners
+  initShellInteractions();
   initSettingsModal();
   initOnboardingModal();
-
-  // 3. Initialize lazy video preview listener (Bug 4 fix)
   setupLazyPreviews(document);
 
-  // 4. Initialize views event listeners
   initOverview();
   initLibrary();
   initStudio();
@@ -155,7 +170,6 @@ async function boot() {
   initSettings();
   initSystem();
 
-  // 5. Register view lifecycle hooks with router
   registerView('overview', {
     onEnter: () => renderOverview(),
   });
@@ -184,31 +198,23 @@ async function boot() {
     onEnter: () => renderSystem(),
   });
 
-  // 6. Hydrate initial state from backend
   await loadInitialState();
+  renderServiceDots();
 
-  // 7. Initialize tab navigation router (binds buttons, hash history, and initial route)
   initRouter({ defaultView: 'overview' });
-
-  // 8. Connect real-time WebSocket events hub
   initWebSocket();
-
-  // 9. Start periodic background polling for pipeline metrics
   initBackgroundPolling();
 
-  // 10. Prompt initial setup wizard if first-time user
   const state = getState();
   if (!state.config?.onboarding_completed) {
     openOnboarding(1);
   }
 }
 
-// Global unhandled promise rejection logging
 window.addEventListener('unhandledrejection', (event) => {
   console.warn('[unhandledrejection]', event.reason);
 });
 
-// Boot upon DOMContentLoaded or immediately if already loaded
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', boot);
 } else {
